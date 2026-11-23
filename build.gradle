@@ -1,10 +1,19 @@
 plugins {
     id 'application'
+    id 'checkstyle'
 }
 
 group = 'ua.kpi.comsys'
 version = '1.0-SNAPSHOT'
 
+repositories {
+    mavenCentral()
+}
+
 application {
     mainClass = 'ua.kpi.comsys.browser.BrowserApp'
+}
+
+checkstyle {
+    toolVersion = '14.1.0'
 }
