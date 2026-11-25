@@ -3,6 +3,7 @@ package ua.kpi.comsys.browser.engine;
 import java.awt.Component;
 import javax.swing.SwingUtilities;
 
+import com.google.gson.JsonPrimitive;
 import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.OS;
@@ -12,16 +13,20 @@ import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 
 public final class BrowserSession {
+    private static final String EMPTY_PAGE = "about:blank";
+
     private final CefBrowser browser;
     private boolean closing;
+    private boolean ready;
 
-    public BrowserSession(CefApp app, Runnable onReady, Runnable onClosed) {
+    public BrowserSession(CefApp app, Listener listener) {
         CefClient client = app.createClient();
         client.addLoadHandler(new CefLoadHandlerAdapter() {
             @Override
             public void onLoadEnd(CefBrowser source, CefFrame frame, int status) {
-                if (frame.isMain()) {
-                    SwingUtilities.invokeLater(onReady);
+                if (frame.isMain() && !ready) {
+                    ready = true;
+                    SwingUtilities.invokeLater(listener::onReady);
                 }
             }
         });
@@ -30,9 +35,8 @@ public final class BrowserSession {
             public void onBeforeClose(CefBrowser source) {
                 if (source == browser) {
                     SwingUtilities.invokeLater(() -> {
-                        onClosed.run();
+                        listener.onClosed();
                         if (OS.isMacintosh()) {
-                            // JCEF 152 can deadlock when CefApp.dispose() closes its AppKit window on the Swing thread.
                             System.exit(0);
                         } else {
                             app.dispose();
@@ -41,11 +45,23 @@ public final class BrowserSession {
                 }
             }
         });
-        browser = client.createBrowser("about:blank", false, false);
+        browser = client.createBrowser(EMPTY_PAGE, false, false);
     }
 
     public Component component() {
         return browser.getUIComponent();
+    }
+
+    public boolean isClosing() {
+        return closing;
+    }
+
+    public void load(String url) {
+        if (EMPTY_PAGE.equals(browser.getURL())) {
+            browser.executeJavaScript("window.location.replace(" + new JsonPrimitive(url) + ");", EMPTY_PAGE, 0);
+        } else {
+            browser.loadURL(url);
+        }
     }
 
     public void close() {
@@ -55,5 +71,11 @@ public final class BrowserSession {
         closing = true;
         browser.setCloseAllowed();
         browser.close(true);
+    }
+
+    public interface Listener {
+        void onReady();
+
+        void onClosed();
     }
 }
