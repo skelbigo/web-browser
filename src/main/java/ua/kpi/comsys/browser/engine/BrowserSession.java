@@ -9,6 +9,7 @@ import org.cef.CefClient;
 import org.cef.OS;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
+import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 
@@ -51,6 +52,14 @@ public final class BrowserSession {
                             app.dispose();
                         }
                     });
+                }
+            }
+        });
+        client.addDisplayHandler(new CefDisplayHandlerAdapter() {
+            @Override
+            public void onAddressChange(CefBrowser source, CefFrame frame, String url) {
+                if (frame.isMain() && url != null && !url.isBlank() && !EMPTY_PAGE.equals(url)) {
+                    SwingUtilities.invokeLater(() -> listener.onAddressChanged(url));
                 }
             }
         });
@@ -109,5 +118,7 @@ public final class BrowserSession {
         void onClosed();
 
         void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload);
+
+        void onAddressChanged(String url);
     }
 }

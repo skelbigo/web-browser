@@ -29,6 +29,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
     private final JButton open = new JButton("Відкрити");
     private final JLabel status = new JLabel("Запуск Chromium…");
     private final BrowserSession session;
+    private String submittedAddress = "";
 
     public BrowserWindow(CefApp app) {
         session = new BrowserSession(app, this);
@@ -52,9 +53,9 @@ public final class BrowserWindow implements BrowserSession.Listener {
         navigation.add(back);
         navigation.add(forward);
         navigation.add(reload);
-        back.addActionListener(event -> session.goBack());
-        forward.addActionListener(event -> session.goForward());
-        reload.addActionListener(event -> session.reload());
+        back.addActionListener(event -> navigateWithButton(session::goBack));
+        forward.addActionListener(event -> navigateWithButton(session::goForward));
+        reload.addActionListener(event -> navigateWithButton(session::reload));
 
         JPanel addressBar = new JPanel(new BorderLayout(8, 0));
         addressBar.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
@@ -112,6 +113,21 @@ public final class BrowserWindow implements BrowserSession.Listener {
         }
     }
 
+    @Override
+    public void onAddressChanged(String url) {
+        boolean addressWasEdited = address.isFocusOwner() && !address.getText().equals(submittedAddress);
+        if (!session.isClosing() && !addressWasEdited) {
+            address.setText(url);
+            submittedAddress = url;
+            status.setText("");
+        }
+    }
+
+    private void navigateWithButton(Runnable action) {
+        submittedAddress = address.getText();
+        action.run();
+    }
+
     private void navigate(String input) {
         if (session.isClosing()) {
             return;
@@ -124,6 +140,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
             return;
         }
         address.setText(url);
+        submittedAddress = url;
         status.setText("");
         session.load(url);
     }
