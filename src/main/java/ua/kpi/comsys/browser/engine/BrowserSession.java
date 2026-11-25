@@ -23,6 +23,15 @@ public final class BrowserSession {
         CefClient client = app.createClient();
         client.addLoadHandler(new CefLoadHandlerAdapter() {
             @Override
+            public void onLoadingStateChange(CefBrowser source, boolean loading, boolean canGoBack,
+                                             boolean canGoForward) {
+                String url = source.getURL();
+                boolean canReload = url != null && !url.isBlank() && !EMPTY_PAGE.equals(url);
+                SwingUtilities.invokeLater(() -> listener.onNavigationStateChanged(canGoBack, canGoForward,
+                        canReload));
+            }
+
+            @Override
             public void onLoadEnd(CefBrowser source, CefFrame frame, int status) {
                 if (frame.isMain() && !ready) {
                     ready = true;
@@ -45,6 +54,9 @@ public final class BrowserSession {
                 }
             }
         });
+        if (OS.isMacintosh()) {
+            client.addContextMenuHandler(new BrowserContextMenu());
+        }
         browser = client.createBrowser(EMPTY_PAGE, false, false);
     }
 
@@ -64,6 +76,24 @@ public final class BrowserSession {
         }
     }
 
+    public void goBack() {
+        if (!closing && browser.canGoBack()) {
+            browser.goBack();
+        }
+    }
+
+    public void goForward() {
+        if (!closing && browser.canGoForward()) {
+            browser.goForward();
+        }
+    }
+
+    public void reload() {
+        if (!closing && !EMPTY_PAGE.equals(browser.getURL())) {
+            browser.reload();
+        }
+    }
+
     public void close() {
         if (closing) {
             return;
@@ -77,5 +107,7 @@ public final class BrowserSession {
         void onReady();
 
         void onClosed();
+
+        void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload);
     }
 }

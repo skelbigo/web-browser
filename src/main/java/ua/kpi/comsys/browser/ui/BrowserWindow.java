@@ -1,6 +1,7 @@
 package ua.kpi.comsys.browser.ui;
 
 import java.awt.BorderLayout;
+import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.net.URI;
@@ -22,6 +23,9 @@ public final class BrowserWindow implements BrowserSession.Listener {
 
     private final JFrame window = new JFrame("Веббраузер");
     private final JTextField address = new JTextField();
+    private final JButton back = navigationButton("←", "Назад");
+    private final JButton forward = navigationButton("→", "Вперед");
+    private final JButton reload = navigationButton("↻", "Перезавантажити");
     private final JButton open = new JButton("Відкрити");
     private final JLabel status = new JLabel("Запуск Chromium…");
     private final BrowserSession session;
@@ -44,9 +48,18 @@ public final class BrowserWindow implements BrowserSession.Listener {
     }
 
     private JPanel createAddressBar() {
+        JPanel navigation = new JPanel(new GridLayout(1, 3, 4, 0));
+        navigation.add(back);
+        navigation.add(forward);
+        navigation.add(reload);
+        back.addActionListener(event -> session.goBack());
+        forward.addActionListener(event -> session.goForward());
+        reload.addActionListener(event -> session.reload());
+
         JPanel addressBar = new JPanel(new BorderLayout(8, 0));
         addressBar.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         address.getAccessibleContext().setAccessibleName("Адреса сайту");
+        addressBar.add(navigation, BorderLayout.WEST);
         addressBar.add(address, BorderLayout.CENTER);
         addressBar.add(open, BorderLayout.EAST);
         open.setEnabled(false);
@@ -55,12 +68,23 @@ public final class BrowserWindow implements BrowserSession.Listener {
         return addressBar;
     }
 
+    private static JButton navigationButton(String symbol, String label) {
+        JButton button = new JButton(symbol);
+        button.setToolTipText(label);
+        button.getAccessibleContext().setAccessibleName(label);
+        button.setEnabled(false);
+        return button;
+    }
+
     public void show() {
         window.setVisible(true);
     }
 
     public void close() {
         SwingUtilities.invokeLater(() -> {
+            back.setEnabled(false);
+            forward.setEnabled(false);
+            reload.setEnabled(false);
             open.setEnabled(false);
             session.close();
         });
@@ -77,6 +101,15 @@ public final class BrowserWindow implements BrowserSession.Listener {
     @Override
     public void onClosed() {
         window.dispose();
+    }
+
+    @Override
+    public void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload) {
+        if (!session.isClosing()) {
+            back.setEnabled(canGoBack);
+            forward.setEnabled(canGoForward);
+            reload.setEnabled(canReload);
+        }
     }
 
     private void navigate(String input) {
