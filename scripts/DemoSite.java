@@ -67,6 +67,8 @@ class DemoSite {
                     exchange.sendResponseHeaders(302, -1);
                 }
                 case "/favicon.ico" -> exchange.sendResponseHeaders(204, -1);
+                case "/status/502" -> sendText(exchange, 502, "text/plain", "Bad Gateway");
+                case "/status/503" -> sendText(exchange, 503, "text/plain", "Service Unavailable");
                 case "/slow" -> sendSlowPage(exchange);
                 default -> sendText(exchange, 404, "text/plain", "Not Found");
             }

@@ -1,6 +1,8 @@
 package ua.kpi.comsys.browser.ui;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -13,12 +15,15 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import org.cef.CefApp;
 import ua.kpi.comsys.browser.engine.BrowserSession;
 
 public final class BrowserWindow implements BrowserSession.Listener {
+    private static final String PAGE = "page";
+    private static final String ERROR = "error";
     private static final Pattern EXPLICIT_SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:(?![0-9]).*");
 
     private final JFrame window = new JFrame("Веббраузер");
@@ -28,6 +33,10 @@ public final class BrowserWindow implements BrowserSession.Listener {
     private final JButton reload = navigationButton("↻", "Перезавантажити");
     private final JButton open = new JButton("Відкрити");
     private final JLabel status = new JLabel("Запуск Chromium…");
+    private final CardLayout pageLayout = new CardLayout();
+    private final JPanel pagePanel = new JPanel(pageLayout);
+    private final JLabel errorTitle = new JLabel("", SwingConstants.CENTER);
+    private final JLabel errorMessage = new JLabel("", SwingConstants.CENTER);
     private final BrowserSession session;
     private String submittedAddress = "";
 
@@ -35,7 +44,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
         session = new BrowserSession(app, this);
         status.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
         window.add(createAddressBar(), BorderLayout.NORTH);
-        window.add(session.component(), BorderLayout.CENTER);
+        window.add(createBrowserContent(), BorderLayout.CENTER);
         window.add(status, BorderLayout.SOUTH);
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter() {
@@ -67,6 +76,17 @@ public final class BrowserWindow implements BrowserSession.Listener {
         open.addActionListener(event -> navigate(address.getText()));
         address.addActionListener(event -> open.doClick());
         return addressBar;
+    }
+
+    private JPanel createBrowserContent() {
+        JPanel errorPanel = new JPanel(new BorderLayout(0, 12));
+        errorTitle.setFont(errorTitle.getFont().deriveFont(Font.BOLD, 26f));
+        errorTitle.setBorder(BorderFactory.createEmptyBorder(48, 8, 0, 8));
+        errorPanel.add(errorTitle, BorderLayout.NORTH);
+        errorPanel.add(errorMessage, BorderLayout.CENTER);
+        pagePanel.add(session.component(), PAGE);
+        pagePanel.add(errorPanel, ERROR);
+        return pagePanel;
     }
 
     private static JButton navigationButton(String symbol, String label) {
@@ -123,11 +143,34 @@ public final class BrowserWindow implements BrowserSession.Listener {
     }
 
     @Override
-    public void onLoadFinished(String url, int httpStatus) {
+    public void onLoadStarted() {
         if (!session.isClosing()) {
-            onAddressChanged(url);
-            status.setText(httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено");
+            pageLayout.show(pagePanel, PAGE);
+            status.setText("Завантаження…");
         }
+    }
+
+    @Override
+    public void onLoadFinished(String url, int httpStatus) {
+        if (session.isClosing()) {
+            return;
+        }
+        onAddressChanged(url);
+        String explanation = switch (httpStatus) {
+            case 404 -> "Сторінку за цією адресою не знайдено.";
+            case 502 -> "Сервер отримав некоректну відповідь від іншого сервера.";
+            case 503 -> "Сервер тимчасово недоступний. Спробуй пізніше.";
+            default -> null;
+        };
+        String result = httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено";
+        if (explanation == null) {
+            pageLayout.show(pagePanel, PAGE);
+        } else {
+            errorTitle.setText(result);
+            errorMessage.setText(explanation);
+            pageLayout.show(pagePanel, ERROR);
+        }
+        status.setText(result);
     }
 
     private void navigateWithButton(Runnable action) {
@@ -148,7 +191,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
         }
         address.setText(url);
         submittedAddress = url;
-        status.setText("");
+        onLoadStarted();
         session.load(url);
     }
 

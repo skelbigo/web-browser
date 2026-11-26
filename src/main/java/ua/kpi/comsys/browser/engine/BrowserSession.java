@@ -12,6 +12,7 @@ import org.cef.browser.CefFrame;
 import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
+import org.cef.network.CefRequest;
 
 public final class BrowserSession {
     private static final String EMPTY_PAGE = "about:blank";
@@ -30,6 +31,13 @@ public final class BrowserSession {
                 boolean canReload = hasPageAddress(url);
                 SwingUtilities.invokeLater(() -> listener.onNavigationStateChanged(canGoBack, canGoForward,
                         canReload));
+            }
+
+            @Override
+            public void onLoadStart(CefBrowser source, CefFrame frame, CefRequest.TransitionType type) {
+                if (frame.isMain() && hasPageAddress(frame.getURL())) {
+                    SwingUtilities.invokeLater(listener::onLoadStarted);
+                }
             }
 
             @Override
@@ -131,6 +139,8 @@ public final class BrowserSession {
         void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload);
 
         void onAddressChanged(String url);
+
+        void onLoadStarted();
 
         void onLoadFinished(String url, int httpStatus);
     }
