@@ -119,7 +119,14 @@ public final class BrowserWindow implements BrowserSession.Listener {
         if (!session.isClosing() && !addressWasEdited) {
             address.setText(url);
             submittedAddress = url;
-            status.setText("");
+        }
+    }
+
+    @Override
+    public void onLoadFinished(String url, int httpStatus) {
+        if (!session.isClosing()) {
+            onAddressChanged(url);
+            status.setText(httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено");
         }
     }
 

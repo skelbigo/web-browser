@@ -27,16 +27,23 @@ public final class BrowserSession {
             public void onLoadingStateChange(CefBrowser source, boolean loading, boolean canGoBack,
                                              boolean canGoForward) {
                 String url = source.getURL();
-                boolean canReload = url != null && !url.isBlank() && !EMPTY_PAGE.equals(url);
+                boolean canReload = hasPageAddress(url);
                 SwingUtilities.invokeLater(() -> listener.onNavigationStateChanged(canGoBack, canGoForward,
                         canReload));
             }
 
             @Override
             public void onLoadEnd(CefBrowser source, CefFrame frame, int status) {
-                if (frame.isMain() && !ready) {
+                if (!frame.isMain()) {
+                    return;
+                }
+                if (!ready) {
                     ready = true;
                     SwingUtilities.invokeLater(listener::onReady);
+                }
+                String url = frame.getURL();
+                if (hasPageAddress(url)) {
+                    SwingUtilities.invokeLater(() -> listener.onLoadFinished(url, status));
                 }
             }
         });
@@ -58,7 +65,7 @@ public final class BrowserSession {
         client.addDisplayHandler(new CefDisplayHandlerAdapter() {
             @Override
             public void onAddressChange(CefBrowser source, CefFrame frame, String url) {
-                if (frame.isMain() && url != null && !url.isBlank() && !EMPTY_PAGE.equals(url)) {
+                if (frame.isMain() && hasPageAddress(url)) {
                     SwingUtilities.invokeLater(() -> listener.onAddressChanged(url));
                 }
             }
@@ -67,6 +74,10 @@ public final class BrowserSession {
             client.addContextMenuHandler(new BrowserContextMenu());
         }
         browser = client.createBrowser(EMPTY_PAGE, false, false);
+    }
+
+    private static boolean hasPageAddress(String url) {
+        return url != null && !url.isBlank() && !EMPTY_PAGE.equals(url);
     }
 
     public Component component() {
@@ -120,5 +131,7 @@ public final class BrowserSession {
         void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload);
 
         void onAddressChanged(String url);
+
+        void onLoadFinished(String url, int httpStatus);
     }
 }

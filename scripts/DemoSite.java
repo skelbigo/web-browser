@@ -26,6 +26,7 @@ class DemoSite {
                 <h1>Тестова сторінка браузера</h1>
                 <p id="script-result">Очікування JavaScript</p>
                 <img src="/example.png" width="96" height="64" alt="Контрольне зображення">
+                <ul><li><a href="/redirect">Перенаправлення 302</a></li></ul>
               </main>
             </body>
             </html>
@@ -61,6 +62,10 @@ class DemoSite {
                 case "/app.js" -> sendText(exchange, 200, "text/javascript",
                         "document.querySelector('#script-result').textContent = 'JavaScript виконався';");
                 case "/example.png" -> send(exchange, 200, "image/png", PNG);
+                case "/redirect" -> {
+                    exchange.getResponseHeaders().set("Location", "/");
+                    exchange.sendResponseHeaders(302, -1);
+                }
                 case "/favicon.ico" -> exchange.sendResponseHeaders(204, -1);
                 case "/slow" -> sendSlowPage(exchange);
                 default -> sendText(exchange, 404, "text/plain", "Not Found");
