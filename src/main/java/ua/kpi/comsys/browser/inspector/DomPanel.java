@@ -2,11 +2,13 @@ package ua.kpi.comsys.browser.inspector;
 
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -22,8 +24,11 @@ final class DomPanel extends JPanel {
     private final JTree tree = new JTree(treeModel);
     private final JTextArea nodeDetails = new JTextArea();
     private final JButton refresh = new JButton("Оновити дерево");
+    private final JToggleButton pickElement = new JToggleButton("Вибрати елемент");
     private DevTools tools;
     private long documentRevision;
+    private long pickerRevision;
+    private boolean pickerReady;
     private boolean pageAvailable;
 
     DomPanel() {
@@ -32,9 +37,15 @@ final class DomPanel extends JPanel {
         nodeDetails.setEditable(false);
         refresh.setEnabled(false);
         refresh.addActionListener(event -> refreshDocument());
+        pickElement.setEnabled(false);
+        pickElement.setToolTipText("Вибрати елемент клацанням на вебсторінці");
+        pickElement.addActionListener(event -> setPicking(pickElement.isSelected()));
 
         configureTree();
-        add(refresh, BorderLayout.NORTH);
+        JPanel controls = new JPanel(new GridLayout(1, 2, 4, 0));
+        controls.add(refresh);
+        controls.add(pickElement);
+        add(controls, BorderLayout.NORTH);
         JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
                 new JScrollPane(tree), new JScrollPane(nodeDetails));
         content.setResizeWeight(0.55);
@@ -55,6 +66,7 @@ final class DomPanel extends JPanel {
     void attach(DevTools devTools) {
         tools = devTools;
         refresh.setEnabled(pageAvailable);
+        preparePicker();
     }
 
     void clearDocument() {
@@ -67,10 +79,18 @@ final class DomPanel extends JPanel {
     void setPageAvailable(boolean available) {
         pageAvailable = available;
         refresh.setEnabled(available && tools != null);
+        if (!available) {
+            cancelPicking();
+        }
+        pickElement.setEnabled(pickerReady && available);
     }
 
     void refreshDocument() {
-        if (tools == null || !pageAvailable) {
+        refreshDocument(null);
+    }
+
+    private void refreshDocument(Integer selectedBackendId) {
+        if (!refresh.isEnabled()) {
             return;
         }
         long requestedDocument = ++documentRevision;
@@ -88,6 +108,9 @@ final class DomPanel extends JPanel {
                         return;
                     }
                     showDocument(root);
+                    if (selectedBackendId != null) {
+                        selectNode(root, selectedBackendId);
+                    }
                 }));
     }
 
@@ -101,6 +124,68 @@ final class DomPanel extends JPanel {
                 tree.expandPath(document.pathByAddingChild(child));
                 break;
             }
+        }
+    }
+
+    private void preparePicker() {
+        tools.call("DOM.enable")
+                .thenCompose(ignored -> tools.call("Overlay.enable"))
+                .whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
+                    pickerReady = error == null;
+                    pickElement.setEnabled(pickerReady && pageAvailable);
+                    if (error != null) {
+                        pickElement.setToolTipText("Рушій не підтримує вибір елемента зі сторінки.");
+                    }
+                }));
+    }
+
+    private void setPicking(boolean active) {
+        pickElement.setSelected(active);
+        pickElement.setText(active ? "Скасувати вибір" : "Вибрати елемент");
+        long requestedPickerMode = ++pickerRevision;
+        JsonObject parameters = new JsonObject();
+        parameters.addProperty("mode", active ? "searchForNode" : "none");
+        JsonObject highlight = new JsonObject();
+        if (active) {
+            JsonObject color = new JsonObject();
+            color.addProperty("r", 85);
+            color.addProperty("g", 143);
+            color.addProperty("b", 110);
+            color.addProperty("a", 0.3);
+            highlight.add("contentColor", color);
+        }
+        parameters.add("highlightConfig", highlight);
+        tools.call("Overlay.setInspectMode", parameters)
+                .whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
+                    if (error != null && requestedPickerMode == pickerRevision) {
+                        if (active) {
+                            cancelPicking();
+                        }
+                        nodeDetails.setText("Не вдалося змінити режим вибору елемента.");
+                    }
+                }));
+    }
+
+    void cancelPicking() {
+        if (pickElement.isSelected()) {
+            setPicking(false);
+        }
+    }
+
+    void inspectNode(int backendId) {
+        if (pickElement.isSelected()) {
+            cancelPicking();
+            refreshDocument(backendId);
+        }
+    }
+
+    private void selectNode(DefaultMutableTreeNode root, int backendId) {
+        var path = DomNode.pathTo(root, backendId);
+        if (path == null) {
+            nodeDetails.setText("Елемент не знайдено в поточному дереві HTML.");
+        } else {
+            tree.setSelectionPath(path);
+            tree.scrollPathToVisible(path);
         }
     }
 }

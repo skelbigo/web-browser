@@ -25,6 +25,10 @@ public final class DevTools {
                 .thenApply(DevTools::object);
     }
 
+    public void addListener(CefDevToolsClient.EventListener listener) {
+        client.addEventListener(listener);
+    }
+
     public static JsonObject object(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
     }

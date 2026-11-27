@@ -2,6 +2,7 @@ package ua.kpi.comsys.browser.inspector;
 
 import java.util.Locale;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -9,7 +10,7 @@ import com.google.gson.JsonObject;
 import org.w3c.dom.Node;
 import ua.kpi.comsys.browser.engine.DevTools;
 
-record DomNode(String label, String details) {
+record DomNode(int backendId, String label, String details) {
     static DefaultMutableTreeNode tree(JsonObject element) {
         var result = new DefaultMutableTreeNode(readNode(element));
         appendChildren(result, element.getAsJsonArray("shadowRoots"));
@@ -43,7 +44,8 @@ record DomNode(String label, String details) {
             details.append("\n\n").append(value);
         }
 
-        return new DomNode(label, details.toString());
+        int backendId = element.get("backendNodeId").getAsInt();
+        return new DomNode(backendId, label, details.toString());
     }
 
     private static void appendChildren(DefaultMutableTreeNode parent, JsonArray children) {
@@ -52,6 +54,17 @@ record DomNode(String label, String details) {
                 parent.add(tree(child.getAsJsonObject()));
             }
         }
+    }
+
+    static TreePath pathTo(DefaultMutableTreeNode root, int backendId) {
+        var nodes = root.breadthFirstEnumeration();
+        while (nodes.hasMoreElements()) {
+            var node = (DefaultMutableTreeNode) nodes.nextElement();
+            if (node.getUserObject() instanceof DomNode dom && dom.backendId() == backendId) {
+                return new TreePath(node.getPath());
+            }
+        }
+        return null;
     }
 
     @Override
