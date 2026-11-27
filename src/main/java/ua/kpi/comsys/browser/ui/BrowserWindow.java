@@ -2,6 +2,7 @@ package ua.kpi.comsys.browser.ui;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
@@ -14,12 +15,15 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import org.cef.CefApp;
+import org.cef.browser.CefDevToolsClient;
 import ua.kpi.comsys.browser.engine.BrowserSession;
+import ua.kpi.comsys.browser.inspector.PageInspector;
 
 public final class BrowserWindow implements BrowserSession.Listener {
     private static final String PAGE = "page";
@@ -37,6 +41,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
     private final JPanel pagePanel = new JPanel(pageLayout);
     private final JLabel errorTitle = new JLabel("", SwingConstants.CENTER);
     private final JLabel errorMessage = new JLabel("", SwingConstants.CENTER);
+    private final PageInspector inspector = new PageInspector();
     private final BrowserSession session;
     private String submittedAddress = "";
 
@@ -78,7 +83,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
         return addressBar;
     }
 
-    private JPanel createBrowserContent() {
+    private JSplitPane createBrowserContent() {
         JPanel errorPanel = new JPanel(new BorderLayout(0, 12));
         errorTitle.setFont(errorTitle.getFont().deriveFont(Font.BOLD, 26f));
         errorTitle.setBorder(BorderFactory.createEmptyBorder(48, 8, 0, 8));
@@ -86,7 +91,12 @@ public final class BrowserWindow implements BrowserSession.Listener {
         errorPanel.add(errorMessage, BorderLayout.CENTER);
         pagePanel.add(session.component(), PAGE);
         pagePanel.add(errorPanel, ERROR);
-        return pagePanel;
+        pagePanel.setMinimumSize(new Dimension(240, 100));
+
+        JSplitPane content = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, pagePanel, inspector.component());
+        content.setResizeWeight(0.62);
+        content.setOneTouchExpandable(true);
+        return content;
     }
 
     private static JButton navigationButton(String symbol, String label) {
@@ -107,13 +117,15 @@ public final class BrowserWindow implements BrowserSession.Listener {
             forward.setEnabled(false);
             reload.setEnabled(false);
             open.setEnabled(false);
+            inspector.clearDocument();
             session.close();
         });
     }
 
     @Override
-    public void onReady() {
+    public void onReady(CefDevToolsClient tools) {
         if (!session.isClosing()) {
+            inspector.attach(tools);
             open.setEnabled(true);
             status.setText("Введи адресу сайту");
         }
@@ -147,6 +159,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
         if (!session.isClosing()) {
             pageLayout.show(pagePanel, PAGE);
             status.setText("Завантаження…");
+            inspector.clearDocument();
         }
     }
 
@@ -171,6 +184,10 @@ public final class BrowserWindow implements BrowserSession.Listener {
             pageLayout.show(pagePanel, ERROR);
         }
         status.setText(result);
+        inspector.setPageAvailable(explanation == null);
+        if (explanation == null) {
+            inspector.refreshDocument();
+        }
     }
 
     private void navigateWithButton(Runnable action) {

@@ -8,6 +8,7 @@ import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.OS;
 import org.cef.browser.CefBrowser;
+import org.cef.browser.CefDevToolsClient;
 import org.cef.browser.CefFrame;
 import org.cef.handler.CefDisplayHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
@@ -47,7 +48,8 @@ public final class BrowserSession {
                 }
                 if (!ready) {
                     ready = true;
-                    SwingUtilities.invokeLater(listener::onReady);
+                    var tools = source.getDevToolsClient();
+                    SwingUtilities.invokeLater(() -> listener.onReady(tools));
                 }
                 String url = frame.getURL();
                 if (hasPageAddress(url)) {
@@ -132,7 +134,7 @@ public final class BrowserSession {
     }
 
     public interface Listener {
-        void onReady();
+        void onReady(CefDevToolsClient tools);
 
         void onClosed();
 
