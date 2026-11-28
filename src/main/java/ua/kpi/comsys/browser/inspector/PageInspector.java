@@ -11,21 +11,51 @@ import ua.kpi.comsys.browser.engine.DevTools;
 public final class PageInspector {
     private final JTabbedPane tabs = new JTabbedPane();
     private final DomPanel dom = new DomPanel();
+    private final ResourcesPanel resources = new ResourcesPanel();
 
     public PageInspector() {
         tabs.addTab("HTML", dom);
+        tabs.addTab("Ресурси", resources);
         tabs.setMinimumSize(new Dimension(295, 100));
+        tabs.addChangeListener(event -> {
+            if (tabs.getSelectedComponent() != dom) {
+                dom.cancelPicking();
+            }
+        });
     }
 
     public JComponent component() {
         return tabs;
     }
 
-    public void attach(CefDevToolsClient client) {
-        if (client != null) {
-            var tools = new DevTools(client);
-            tools.addListener(this::handleOverlayEvent);
-            dom.attach(tools);
+    public void attach(CefDevToolsClient client, Runnable whenReady) {
+        if (client == null) {
+            resources.unavailable();
+            whenReady.run();
+            return;
+        }
+        var tools = new DevTools(client);
+        tools.addListener(this::handleEvent);
+        dom.attach(tools);
+        tools.call("Page.enable")
+                .thenCompose(ignored -> tools.call("Page.getFrameTree"))
+                .thenCompose(frameTree -> tools.call("Network.enable").thenApply(ignored -> frameTree))
+                .whenComplete((frameTree, error) -> SwingUtilities.invokeLater(() -> {
+                    if (error != null) {
+                        resources.unavailable();
+                    } else {
+                        var mainFrame = frameTree.getAsJsonObject("frameTree").getAsJsonObject("frame");
+                        resources.monitor().setMainFrame(DevTools.text(mainFrame, "id"));
+                    }
+                    whenReady.run();
+                }));
+    }
+
+    private void handleEvent(String method, String arguments) {
+        if (resources.monitor().accepts(method)) {
+            SwingUtilities.invokeLater(() -> resources.monitor().handle(method, arguments));
+        } else {
+            handleOverlayEvent(method, arguments);
         }
     }
 

@@ -125,9 +125,12 @@ public final class BrowserWindow implements BrowserSession.Listener {
     @Override
     public void onReady(CefDevToolsClient tools) {
         if (!session.isClosing()) {
-            inspector.attach(tools);
-            open.setEnabled(true);
-            status.setText("Введи адресу сайту");
+            inspector.attach(tools, () -> {
+                if (!session.isClosing()) {
+                    open.setEnabled(true);
+                    status.setText("Введи адресу сайту");
+                }
+            });
         }
     }
 
