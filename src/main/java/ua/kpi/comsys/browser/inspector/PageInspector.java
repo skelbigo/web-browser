@@ -5,10 +5,14 @@ import javax.swing.JComponent;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 
+import com.google.gson.JsonObject;
 import org.cef.browser.CefDevToolsClient;
 import ua.kpi.comsys.browser.engine.DevTools;
 
 public final class PageInspector {
+    private static final int TOTAL_RESOURCE_BUFFER_BYTES = 48 * 1024 * 1024;
+    private static final int RESOURCE_BUFFER_BYTES = 8 * 1024 * 1024;
+
     private final JTabbedPane tabs = new JTabbedPane();
     private final DomPanel dom = new DomPanel();
     private final ResourcesPanel resources = new ResourcesPanel();
@@ -37,9 +41,13 @@ public final class PageInspector {
         var tools = new DevTools(client);
         tools.addListener(this::handleEvent);
         dom.attach(tools);
+        resources.attach(tools);
+        JsonObject limits = new JsonObject();
+        limits.addProperty("maxTotalBufferSize", TOTAL_RESOURCE_BUFFER_BYTES);
+        limits.addProperty("maxResourceBufferSize", RESOURCE_BUFFER_BYTES);
         tools.call("Page.enable")
                 .thenCompose(ignored -> tools.call("Page.getFrameTree"))
-                .thenCompose(frameTree -> tools.call("Network.enable").thenApply(ignored -> frameTree))
+                .thenCompose(frameTree -> tools.call("Network.enable", limits).thenApply(ignored -> frameTree))
                 .whenComplete((frameTree, error) -> SwingUtilities.invokeLater(() -> {
                     if (error != null) {
                         resources.unavailable();

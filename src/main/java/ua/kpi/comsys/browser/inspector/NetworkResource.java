@@ -1,5 +1,7 @@
 package ua.kpi.comsys.browser.inspector;
 
+import java.net.URI;
+
 final class NetworkResource {
     final String id;
     String url;
@@ -22,5 +24,23 @@ final class NetworkResource {
             return "Збій";
         }
         return status == 0 ? "—" : Integer.toString(status);
+    }
+
+    boolean isText() {
+        return "Script".equals(type) || "Stylesheet".equals(type) || mimeType.startsWith("text/css")
+                || mimeType.contains("javascript") || mimeType.contains("ecmascript");
+    }
+
+    String description() {
+        String name;
+        try {
+            name = URI.create(url).getPath();
+        } catch (IllegalArgumentException error) {
+            name = "";
+        }
+        if (name == null || name.isEmpty()) {
+            name = type;
+        }
+        return name + "  •  " + mimeType + "  •  " + code();
     }
 }
