@@ -41,7 +41,7 @@ public final class BrowserWindow implements BrowserSession.Listener {
     private final JPanel pagePanel = new JPanel(pageLayout);
     private final JLabel errorTitle = new JLabel("", SwingConstants.CENTER);
     private final JLabel errorMessage = new JLabel("", SwingConstants.CENTER);
-    private final PageInspector inspector = new PageInspector();
+    private final PageInspector inspector = new PageInspector(this::navigate);
     private final BrowserSession session;
     private String submittedAddress = "";
 

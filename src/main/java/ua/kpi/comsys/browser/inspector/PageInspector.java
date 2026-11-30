@@ -1,6 +1,7 @@
 package ua.kpi.comsys.browser.inspector;
 
 import java.awt.Dimension;
+import java.util.function.Consumer;
 import javax.swing.JComponent;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -15,9 +16,10 @@ public final class PageInspector {
 
     private final JTabbedPane tabs = new JTabbedPane();
     private final DomPanel dom = new DomPanel();
-    private final ResourcesPanel resources = new ResourcesPanel();
+    private final ResourcesPanel resources;
 
-    public PageInspector() {
+    public PageInspector(Consumer<String> navigate) {
+        resources = new ResourcesPanel(navigate);
         tabs.addTab("HTML", dom);
         tabs.addTab("Ресурси", resources);
         tabs.setMinimumSize(new Dimension(295, 100));

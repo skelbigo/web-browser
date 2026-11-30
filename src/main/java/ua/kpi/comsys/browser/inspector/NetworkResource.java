@@ -1,6 +1,7 @@
 package ua.kpi.comsys.browser.inspector;
 
 import java.net.URI;
+import java.util.Locale;
 
 final class NetworkResource {
     final String id;
@@ -33,6 +34,11 @@ final class NetworkResource {
     boolean isText() {
         return "Script".equals(type) || "Stylesheet".equals(type) || mimeType.startsWith("text/css")
                 || mimeType.contains("javascript") || mimeType.contains("ecmascript");
+    }
+
+    boolean canOpen() {
+        String lower = url.toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://");
     }
 
     String description() {

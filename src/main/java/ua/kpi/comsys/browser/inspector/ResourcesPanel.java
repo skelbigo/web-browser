@@ -3,7 +3,9 @@ package ua.kpi.comsys.browser.inspector;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Font;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -21,6 +23,7 @@ final class ResourcesPanel extends JPanel {
 
     private final ResourceTableModel resources = new ResourceTableModel();
     private final JTable table = new JTable(resources);
+    private final JButton openResource = new JButton("Відкрити ресурс");
     private final JLabel resourceInfo = new JLabel("Вибери ресурс");
     private final JTextArea resourceText = new JTextArea();
     private final JLabel resourceImage = new JLabel("", SwingConstants.CENTER);
@@ -30,11 +33,18 @@ final class ResourcesPanel extends JPanel {
     private ResourcePreviewService previewService;
     private long previewRevision;
 
-    ResourcesPanel() {
+    ResourcesPanel(Consumer<String> navigate) {
         super(new BorderLayout());
         configureTable();
         resourceText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         resourceText.setEditable(false);
+        openResource.setEnabled(false);
+        openResource.addActionListener(event -> {
+            NetworkResource resource = selectedResource();
+            if (resource != null && resource.canOpen()) {
+                navigate.accept(resource.url);
+            }
+        });
         resourceInfo.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
 
         JPanel preview = new JPanel(new BorderLayout());
@@ -42,6 +52,7 @@ final class ResourcesPanel extends JPanel {
         previewPanel.add(new JScrollPane(resourceText), TEXT_PREVIEW);
         previewPanel.add(new JScrollPane(resourceImage), IMAGE_PREVIEW);
         preview.add(previewPanel, BorderLayout.CENTER);
+        preview.add(openResource, BorderLayout.SOUTH);
         JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), preview);
         content.setResizeWeight(0.55);
         add(content, BorderLayout.CENTER);
@@ -85,6 +96,7 @@ final class ResourcesPanel extends JPanel {
     private void showResource() {
         long requestedPreview = ++previewRevision;
         NetworkResource resource = selectedResource();
+        openResource.setEnabled(resource != null && resource.canOpen());
         resourceInfo.setText(resource == null ? "Вибери ресурс" : resource.description());
         resourceInfo.setToolTipText(resource == null ? null : resource.url);
         showPreview(new ResourcePreview("", null));
