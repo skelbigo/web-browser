@@ -26,6 +26,10 @@ final class NetworkResource {
         return status == 0 ? "—" : Integer.toString(status);
     }
 
+    boolean isImage() {
+        return "Image".equals(type) || mimeType.startsWith("image/");
+    }
+
     boolean isText() {
         return "Script".equals(type) || "Stylesheet".equals(type) || mimeType.startsWith("text/css")
                 || mimeType.contains("javascript") || mimeType.contains("ecmascript");

@@ -1,6 +1,7 @@
 package ua.kpi.comsys.browser.inspector;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Font;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -9,15 +10,22 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import ua.kpi.comsys.browser.engine.DevTools;
 
 final class ResourcesPanel extends JPanel {
+    private static final String TEXT_PREVIEW = "text";
+    private static final String IMAGE_PREVIEW = "image";
+
     private final ResourceTableModel resources = new ResourceTableModel();
     private final JTable table = new JTable(resources);
     private final JLabel resourceInfo = new JLabel("Вибери ресурс");
     private final JTextArea resourceText = new JTextArea();
+    private final JLabel resourceImage = new JLabel("", SwingConstants.CENTER);
+    private final CardLayout previewLayout = new CardLayout();
+    private final JPanel previewPanel = new JPanel(previewLayout);
     private final NetworkMonitor monitor = new NetworkMonitor(resources);
     private ResourcePreviewService previewService;
     private long previewRevision;
@@ -31,7 +39,9 @@ final class ResourcesPanel extends JPanel {
 
         JPanel preview = new JPanel(new BorderLayout());
         preview.add(resourceInfo, BorderLayout.NORTH);
-        preview.add(new JScrollPane(resourceText), BorderLayout.CENTER);
+        previewPanel.add(new JScrollPane(resourceText), TEXT_PREVIEW);
+        previewPanel.add(new JScrollPane(resourceImage), IMAGE_PREVIEW);
+        preview.add(previewPanel, BorderLayout.CENTER);
         JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), preview);
         content.setResizeWeight(0.55);
         add(content, BorderLayout.CENTER);
@@ -77,7 +87,7 @@ final class ResourcesPanel extends JPanel {
         NetworkResource resource = selectedResource();
         resourceInfo.setText(resource == null ? "Вибери ресурс" : resource.description());
         resourceInfo.setToolTipText(resource == null ? null : resource.url);
-        resourceText.setText("");
+        showPreview(new ResourcePreview("", null));
         if (resource == null) {
             return;
         }
@@ -89,8 +99,8 @@ final class ResourcesPanel extends JPanel {
             resourceText.setText("Ресурс завантажується…");
             return;
         }
-        if (!resource.isText() || resource.redirected) {
-            resourceText.setText("Попередній перегляд доступний для CSS і JavaScript.");
+        if (resource.redirected || (!resource.isText() && !resource.isImage())) {
+            resourceText.setText("Попередній перегляд цього ресурсу недоступний.");
             return;
         }
         if (previewService == null) {
@@ -98,11 +108,18 @@ final class ResourcesPanel extends JPanel {
             return;
         }
         resourceText.setText("Отримання вмісту…");
-        previewService.preview(resource).whenComplete((text, error) -> SwingUtilities.invokeLater(() -> {
+        previewService.preview(resource).whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
             if (requestedPreview == previewRevision && resource == selectedResource()) {
-                resourceText.setText(error == null ? text : "Chromium не зберіг вміст цього ресурсу для перегляду.");
-                resourceText.setCaretPosition(0);
+                showPreview(error == null ? result
+                        : new ResourcePreview("Chromium не зберіг вміст цього ресурсу для перегляду.", null));
             }
         }));
+    }
+
+    private void showPreview(ResourcePreview result) {
+        resourceImage.setIcon(result.image());
+        resourceText.setText(result.text());
+        resourceText.setCaretPosition(0);
+        previewLayout.show(previewPanel, result.image() == null ? TEXT_PREVIEW : IMAGE_PREVIEW);
     }
 }
