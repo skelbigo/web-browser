@@ -11,9 +11,16 @@ repositories {
 }
 
 dependencies {
+    testImplementation platform('org.junit:junit-bom:5.10.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     implementation 'me.friwi:jcefmaven:152.0.6'
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'org.postgresql:postgresql:42.7.15'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 application {
