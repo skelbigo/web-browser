@@ -8,6 +8,7 @@ import javax.swing.table.AbstractTableModel;
 
 import com.google.gson.JsonObject;
 import ua.kpi.comsys.browser.engine.DevTools;
+import ua.kpi.comsys.browser.storage.InspectionSnapshot;
 
 final class ResourceTableModel extends AbstractTableModel {
     private static final List<String> COLUMNS = List.of("Тип", "Код", "Адреса");
@@ -23,6 +24,19 @@ final class ResourceTableModel extends AbstractTableModel {
 
     NetworkResource row(int index) {
         return rows.get(index);
+    }
+
+    NetworkResource find(String requestId) {
+        Integer rowIndex = rowByRequestId.get(requestId);
+        return rowIndex == null ? null : rows.get(rowIndex);
+    }
+
+    List<InspectionSnapshot.Resource> snapshot() {
+        return rows.stream()
+                .map(resource -> new InspectionSnapshot.Resource(
+                        resource.url, resource.type, resource.mimeType,
+                        resource.status, resource.finished, resource.error))
+                .toList();
     }
 
     void request(String requestId, String url, String type) {

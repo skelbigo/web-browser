@@ -1,9 +1,11 @@
 package ua.kpi.comsys.browser.inspector;
 
+import java.time.Instant;
 import java.util.Set;
 
 import com.google.gson.JsonObject;
 import ua.kpi.comsys.browser.engine.DevTools;
+import ua.kpi.comsys.browser.storage.InspectionSnapshot;
 
 final class NetworkMonitor {
     private static final String FRAME_NAVIGATED = "Page.frameNavigated";
@@ -15,11 +17,15 @@ final class NetworkMonitor {
             FRAME_NAVIGATED, REQUEST_SENT, RESPONSE_RECEIVED, LOAD_FINISHED, LOAD_FAILED);
 
     private final ResourceTableModel resources;
+    private final Runnable stateChanged;
     private String mainFrame = "";
     private String documentRequestId = "";
+    private String documentLoader = "";
+    private String activeLoader = "";
 
-    NetworkMonitor(ResourceTableModel resources) {
+    NetworkMonitor(ResourceTableModel resources, Runnable stateChanged) {
         this.resources = resources;
+        this.stateChanged = stateChanged;
     }
 
     boolean accepts(String method) {
@@ -37,15 +43,34 @@ final class NetworkMonitor {
             case LOAD_FAILED -> resources.finish(DevTools.text(event, "requestId"), DevTools.text(event, "errorText"));
             default -> throw new IllegalArgumentException("Unsupported DevTools event: " + method);
         }
+        stateChanged.run();
     }
 
     void setMainFrame(String frameId) {
         mainFrame = frameId;
     }
 
+    boolean canSaveInspection() {
+        return completedDocument() != null;
+    }
+
+    InspectionSnapshot snapshot() {
+        NetworkResource document = completedDocument();
+        return document == null ? null : new InspectionSnapshot(document.url, Instant.now(), resources.snapshot());
+    }
+
+    private NetworkResource completedDocument() {
+        if (activeLoader.isEmpty() || !activeLoader.equals(documentLoader)) {
+            return null;
+        }
+        NetworkResource document = resources.find(documentRequestId);
+        return document != null && document.finished && document.canOpen() ? document : null;
+    }
+
     private void updateMainFrame(JsonObject frame) {
         if (!frame.has("parentId")) {
             setMainFrame(DevTools.text(frame, "id"));
+            activeLoader = DevTools.text(frame, "loaderId");
         }
     }
 
@@ -56,6 +81,7 @@ final class NetworkMonitor {
         boolean isMainDocument = "Document".equals(resourceType) && mainFrame.equals(frameId);
         if (isMainDocument && !documentRequestId.equals(requestId)) {
             documentRequestId = requestId;
+            documentLoader = DevTools.text(event, "loaderId");
             resources.clear();
         }
         if (event.has("redirectResponse")) {
