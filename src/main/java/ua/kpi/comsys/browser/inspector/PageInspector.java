@@ -17,9 +17,11 @@ public final class PageInspector {
     private final JTabbedPane tabs = new JTabbedPane();
     private final DomPanel dom = new DomPanel();
     private final ResourcesPanel resources;
+    private final DevToolsEventChain events;
 
     public PageInspector(Consumer<String> navigate) {
         resources = new ResourcesPanel(navigate);
+        events = new DevToolsEventChain(resources.monitor(), new DomEvents(dom));
         tabs.addTab("HTML", dom);
         tabs.addTab("Ресурси", resources);
         tabs.setMinimumSize(new Dimension(295, 100));
@@ -41,7 +43,7 @@ public final class PageInspector {
             return;
         }
         var tools = new DevTools(client);
-        tools.addListener(this::handleEvent);
+        tools.addListener(events::dispatch);
         dom.attach(tools);
         resources.attach(tools);
         JsonObject limits = new JsonObject();
@@ -59,26 +61,6 @@ public final class PageInspector {
                     }
                     whenReady.run();
                 }));
-    }
-
-    private void handleEvent(String method, String arguments) {
-        if (resources.monitor().accepts(method)) {
-            SwingUtilities.invokeLater(() -> resources.monitor().handle(method, arguments));
-        } else {
-            handleOverlayEvent(method, arguments);
-        }
-    }
-
-    private void handleOverlayEvent(String method, String arguments) {
-        switch (method) {
-            case "Overlay.inspectNodeRequested" -> {
-                int backendId = DevTools.object(arguments).get("backendNodeId").getAsInt();
-                SwingUtilities.invokeLater(() -> dom.inspectNode(backendId));
-            }
-            case "Overlay.inspectModeCanceled" -> SwingUtilities.invokeLater(dom::cancelPicking);
-            default -> {
-            }
-        }
     }
 
     public void clearDocument() {

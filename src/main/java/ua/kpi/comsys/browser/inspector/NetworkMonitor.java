@@ -7,7 +7,7 @@ import com.google.gson.JsonObject;
 import ua.kpi.comsys.browser.engine.DevTools;
 import ua.kpi.comsys.browser.storage.InspectionSnapshot;
 
-final class NetworkMonitor {
+final class NetworkMonitor implements DevToolsEventHandler {
     private static final String FRAME_NAVIGATED = "Page.frameNavigated";
     private static final String REQUEST_SENT = "Network.requestWillBeSent";
     private static final String RESPONSE_RECEIVED = "Network.responseReceived";
@@ -28,11 +28,13 @@ final class NetworkMonitor {
         this.stateChanged = stateChanged;
     }
 
-    boolean accepts(String method) {
+    @Override
+    public boolean accepts(String method) {
         return HANDLED_METHODS.contains(method);
     }
 
-    void handle(String method, String arguments) {
+    @Override
+    public void handle(String method, String arguments) {
         JsonObject event = DevTools.object(arguments);
         switch (method) {
             case FRAME_NAVIGATED -> updateMainFrame(event.getAsJsonObject("frame"));
