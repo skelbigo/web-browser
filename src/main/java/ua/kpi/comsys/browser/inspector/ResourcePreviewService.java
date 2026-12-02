@@ -10,34 +10,31 @@ import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
 import javax.swing.ImageIcon;
 
-import com.google.gson.JsonObject;
-import ua.kpi.comsys.browser.engine.DevTools;
-
 final class ResourcePreviewService {
     private static final int MAX_PREVIEW_WIDTH = 460;
     private static final int MAX_PREVIEW_HEIGHT = 300;
-    private final DevTools tools;
+    private final ResponseBodyProxy bodies;
 
-    ResourcePreviewService(DevTools tools) {
-        this.tools = tools;
+    ResourcePreviewService(ResponseBodySource source) {
+        bodies = new ResponseBodyProxy(source);
     }
 
     CompletableFuture<ResourcePreview> preview(NetworkResource resource) {
-        JsonObject parameters = new JsonObject();
-        parameters.addProperty("requestId", resource.id);
         boolean raster = resource.isImage() && !resource.mimeType.contains("svg");
         String charset = resource.charset;
-        return tools.call("Network.getResponseBody", parameters)
-                .thenApplyAsync(result -> decode(result, raster, charset));
+        return bodies.fetch(resource).thenApplyAsync(body -> decode(body, raster, charset));
     }
 
-    private static ResourcePreview decode(JsonObject result, boolean raster, String charset) {
-        String content = DevTools.text(result, "body");
-        if (!result.get("base64Encoded").getAsBoolean()) {
-            return new ResourcePreview(raster ? "Не вдалося прочитати зображення." : content, null);
+    void clear() {
+        bodies.clear();
+    }
+
+    private static ResourcePreview decode(ResourceBody body, boolean raster, String charset) {
+        if (!body.base64Encoded()) {
+            return new ResourcePreview(raster ? "Не вдалося прочитати зображення." : body.content(), null);
         }
 
-        byte[] bytes = Base64.getDecoder().decode(content);
+        byte[] bytes = Base64.getDecoder().decode(body.content());
         if (raster) {
             return decodeImage(bytes);
         }

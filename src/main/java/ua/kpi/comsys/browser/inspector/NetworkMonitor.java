@@ -17,14 +17,16 @@ final class NetworkMonitor implements DevToolsEventHandler {
             FRAME_NAVIGATED, REQUEST_SENT, RESPONSE_RECEIVED, LOAD_FINISHED, LOAD_FAILED);
 
     private final ResourceTableModel resources;
+    private final Runnable documentChanged;
     private final Runnable stateChanged;
     private String mainFrame = "";
     private String documentRequestId = "";
     private String documentLoader = "";
     private String activeLoader = "";
 
-    NetworkMonitor(ResourceTableModel resources, Runnable stateChanged) {
+    NetworkMonitor(ResourceTableModel resources, Runnable documentChanged, Runnable stateChanged) {
         this.resources = resources;
+        this.documentChanged = documentChanged;
         this.stateChanged = stateChanged;
     }
 
@@ -85,6 +87,7 @@ final class NetworkMonitor implements DevToolsEventHandler {
             documentRequestId = requestId;
             documentLoader = DevTools.text(event, "loaderId");
             resources.clear();
+            documentChanged.run();
         }
         if (event.has("redirectResponse")) {
             resources.redirect(requestId, resourceType, event.getAsJsonObject("redirectResponse"));

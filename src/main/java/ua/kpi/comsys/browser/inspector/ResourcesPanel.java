@@ -32,7 +32,8 @@ final class ResourcesPanel extends JPanel {
     private final JLabel resourceImage = new JLabel("", SwingConstants.CENTER);
     private final CardLayout previewLayout = new CardLayout();
     private final JPanel previewPanel = new JPanel(previewLayout);
-    private final NetworkMonitor monitor = new NetworkMonitor(resources, this::updateSaveButton);
+    private final NetworkMonitor monitor = new NetworkMonitor(resources, this::clearPreviewCache,
+            this::updateSaveButton);
     private final InspectionService inspections = new InspectionService();
     private ResourcePreviewService previewService;
     private boolean savingInspection;
@@ -96,7 +97,13 @@ final class ResourcesPanel extends JPanel {
     }
 
     void attach(DevTools tools) {
-        previewService = new ResourcePreviewService(tools);
+        previewService = new ResourcePreviewService(new DevToolsResponseBodySource(tools));
+    }
+
+    private void clearPreviewCache() {
+        if (previewService != null) {
+            previewService.clear();
+        }
     }
 
     void unavailable() {
