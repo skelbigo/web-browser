@@ -178,19 +178,30 @@ public final class BrowserWindow implements BrowserSession.Listener {
             case 503 -> "Сервер тимчасово недоступний. Спробуй пізніше.";
             default -> null;
         };
-        String result = httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено";
-        if (explanation == null) {
-            pageLayout.show(pagePanel, PAGE);
-        } else {
-            errorTitle.setText(result);
-            errorMessage.setText(explanation);
-            pageLayout.show(pagePanel, ERROR);
+        if (explanation != null) {
+            showError("HTTP " + httpStatus, explanation);
+            return;
         }
-        status.setText(result);
-        inspector.setPageAvailable(explanation == null);
-        if (explanation == null) {
-            inspector.refreshDocument();
+        pageLayout.show(pagePanel, PAGE);
+        status.setText(httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено");
+        inspector.setPageAvailable(true);
+        inspector.refreshDocument();
+    }
+
+    @Override
+    public void onLoadFailed(String url, String message) {
+        if (!session.isClosing()) {
+            onAddressChanged(url);
+            showError("Не вдалося відкрити сторінку", message);
         }
+    }
+
+    private void showError(String title, String message) {
+        inspector.clearDocument();
+        errorTitle.setText(title);
+        errorMessage.setText(message);
+        pageLayout.show(pagePanel, ERROR);
+        status.setText(title);
     }
 
     private void navigateWithButton(Runnable action) {

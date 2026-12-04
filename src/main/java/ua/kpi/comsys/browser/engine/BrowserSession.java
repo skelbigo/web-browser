@@ -21,6 +21,7 @@ public final class BrowserSession {
     private final CefBrowser browser;
     private boolean closing;
     private boolean ready;
+    private boolean mainFrameLoadFailed;
 
     public BrowserSession(CefApp app, Listener listener) {
         CefClient client = app.createClient();
@@ -37,6 +38,7 @@ public final class BrowserSession {
             @Override
             public void onLoadStart(CefBrowser source, CefFrame frame, CefRequest.TransitionType type) {
                 if (frame.isMain() && hasPageAddress(frame.getURL())) {
+                    mainFrameLoadFailed = false;
                     SwingUtilities.invokeLater(listener::onLoadStarted);
                 }
             }
@@ -52,8 +54,17 @@ public final class BrowserSession {
                     SwingUtilities.invokeLater(() -> listener.onReady(tools));
                 }
                 String url = frame.getURL();
-                if (hasPageAddress(url)) {
+                if (!mainFrameLoadFailed && hasPageAddress(url)) {
                     SwingUtilities.invokeLater(() -> listener.onLoadFinished(url, status));
+                }
+            }
+
+            @Override
+            public void onLoadError(CefBrowser source, CefFrame frame, ErrorCode code, String message, String url) {
+                if (frame.isMain() && hasPageAddress(url) && code != ErrorCode.ERR_ABORTED
+                        && code != ErrorCode.ERR_HTTP_RESPONSE_CODE_FAILURE) {
+                    mainFrameLoadFailed = true;
+                    SwingUtilities.invokeLater(() -> listener.onLoadFailed(url, message));
                 }
             }
         });
@@ -87,7 +98,7 @@ public final class BrowserSession {
     }
 
     private static boolean hasPageAddress(String url) {
-        return url != null && !url.isBlank() && !EMPTY_PAGE.equals(url);
+        return url != null && !url.isBlank() && !EMPTY_PAGE.equals(url) && !url.startsWith("chrome-error:");
     }
 
     public Component component() {
@@ -145,5 +156,7 @@ public final class BrowserSession {
         void onLoadStarted();
 
         void onLoadFinished(String url, int httpStatus);
+
+        void onLoadFailed(String url, String message);
     }
 }
