@@ -1,93 +1,95 @@
 # Веббраузер з інспектором
 
-Настільний застосунок на Java і Swing використовує Chromium через JCEF. Веббраузер відкриває сторінки HTTP і HTTPS, а вбудований інспектор показує дерево HTML, атрибути елементів і мережеві запити. У панелі «Ресурси» можна переглянути CSS, JavaScript і зображення, а також зберегти результати перевірки в PostgreSQL.
+Настільний веббраузер на Java і Swing з рушієм Chromium через JCEF. Браузер відкриває сторінки HTTP і HTTPS. У вкладці **HTML** можна переглядати дерево документа й вибирати елементи безпосередньо на сторінці. Вкладка **Ресурси** показує адреси й HTTP-статуси запитів, вміст CSS та JavaScript і попередній перегляд зображень. Результати перевірки можна зберігати в PostgreSQL.
 
-## Запуск
+## Запуск на macOS
 
-Для запуску на Mac з Apple Silicon потрібен JDK 25. Для збереження перевірок також потрібен Docker із Docker Compose. Для перегляду таблиць використовуйте панель **Database** в IntelliJ IDEA.
+Для запуску на Mac з Apple Silicon встановіть JDK 25. Під час першого запуску Gradle завантажить залежності, а JCEF — нативні файли Chromium. Для цього потрібен інтернет.
 
-~~~bash
+```bash
 git clone https://github.com/skelbigo/web-browser.git
 cd web-browser
 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew run
-~~~
+```
 
-Під час першого запуску JCEF завантажить нативні файли Chromium. Коли відкриється вікно браузера, введіть адресу й натисніть «Відкрити» або Enter.
+У вікні браузера введіть адресу й натисніть **Відкрити** або Enter. Для збереження результатів перевірок окремо [запустіть PostgreSQL](#збереження-перевірок-у-postgresql).
 
 ## Демонстраційний сайт
 
-У другому вікні термінала, з кореня проєкту, запустіть локальний сервер.
+Відкрийте другий термінал і виконайте команду в корені проєкту.
 
-~~~bash
+```bash
 "$(/usr/libexec/java_home -v 25)/bin/java" scripts/DemoSite.java
-~~~
+```
 
-Відкрийте `http://127.0.0.1:8765/` у застосунку. На вкладці «HTML» можна переглянути дерево й вибрати елемент на сторінці. На вкладці «Ресурси» можна переглянути `style.css`, `app.js` і `example.png`.
+Залиште сервер запущеним і введіть у веббраузері `http://127.0.0.1:8765/`. Розгорніть дерево на вкладці **HTML** або скористайтеся кнопкою **Вибрати елемент**. На вкладці **Ресурси** виберіть `style.css`, `app.js` чи `example.png` для попереднього перегляду.
 
 | Шлях | Сценарій |
 | --- | --- |
-| `/` | Завантаження демонстраційної сторінки та її ресурсів |
+| `/` | Сторінка з HTML, CSS, JavaScript і зображенням |
 | `/redirect` | Перенаправлення HTTP 302 на головну сторінку |
 | `/missing` | Відповідь HTTP 404 |
 | `/status/502` | Відповідь HTTP 502 |
 | `/status/503` | Відповідь HTTP 503 |
-| `/slow` | Відповідь із затримкою |
+| `/slow` | Відповідь із затримкою для перевірки адресного рядка під час завантаження |
 
 ## Збереження перевірок у PostgreSQL
 
-Запустіть Docker. Якщо файла `data/postgresql.password` ще немає, створіть його один раз у корені проєкту.
+1. Запустіть Docker Desktop. У корені проєкту створіть файл пароля, якщо його ще немає.
 
-~~~bash
-mkdir -p data
-(umask 077; set -C; openssl rand -hex 24 > data/postgresql.password)
-~~~
+   ```bash
+   mkdir -p data
+   if [ ! -e data/postgresql.password ]; then
+     (umask 077; set -C; openssl rand -hex 24 > data/postgresql.password)
+   fi
+   ```
 
-Запустіть PostgreSQL і дочекайтеся готовності сервера.
+   Якщо PostgreSQL уже ініціалізовано, використовуйте файл пароля з першого запуску.
 
-~~~bash
-docker compose up -d --wait
-~~~
+2. Запустіть контейнер і перевірте його стан.
 
-Завантажте демонстраційну сторінку та натисніть **Ресурси → Зберегти перевірку**. Таблиця `public.inspection_sessions` містить адресу сторінки та час збереження. Таблиця `public.resource_requests` містить мережеві запити цієї перевірки. [SQL-схема](src/main/resources/inspection-schema.sql)
+   ```bash
+   docker compose up -d --wait
+   docker compose ps
+   ```
 
-## Підключення PostgreSQL в IntelliJ IDEA
+3. Відкрийте або оновіть сторінку в браузері. На вкладці **Ресурси** натисніть **Зберегти перевірку**. Після збереження застосунок покаже номер запису.
 
-1. Відкрийте **View → Tool Windows → Database**.
-2. Натисніть **+ → Data Source → PostgreSQL** та заповніть поля.
+[Схема бази даних](src/main/resources/inspection-schema.sql) створюється під час першої ініціалізації PostgreSQL. Адреса сторінки й час збереження містяться в таблиці `public.inspection_sessions`. Пов’язані запити зберігаються в `public.resource_requests` і посилаються на перевірку через `inspection_id`.
 
-   | Поле | Значення |
-   | --- | --- |
-   | Host | `127.0.0.1` |
-   | Port | `55432` |
-   | Database | `browser_inspections` |
-   | User | `browser_inspector` |
-   | Password | Вміст файла `data/postgresql.password` |
+### Перегляд даних в IntelliJ IDEA
 
-   Щоб скопіювати пароль без переносу рядка, виконайте в терміналі цю команду та вставте пароль у поле **Password**.
+У панелі **Database** виберіть **New → Data Source → PostgreSQL**. Укажіть параметри й натисніть **Test Connection**. Після підключення відкрийте таблиці схеми `public`. [Інструкція JetBrains](https://www.jetbrains.com/help/idea/postgresql.html)
 
-   ~~~bash
-   tr -d '\r\n' < data/postgresql.password | pbcopy
-   ~~~
+| Поле | Значення |
+| --- | --- |
+| Host | `127.0.0.1` |
+| Port | `55432` |
+| Database | `browser_inspections` |
+| User | `browser_inspector` |
+| Password | Вміст файла `data/postgresql.password` |
 
-3. Завантажте JDBC-драйвер, якщо IntelliJ IDEA запропонує це. Натисніть **Test Connection**, а після успішної перевірки натисніть **OK**.
-4. У панелі **Database** розгорніть **browser_inspections → public → tables**. Якщо `public` не відображається, виберіть цю схему на вкладці **Schemas** у властивостях підключення.
+## Тести й стиль коду
 
-[Інструкція JetBrains з підключення PostgreSQL](https://www.jetbrains.com/help/idea/postgresql.html)
+Запускайте перевірки з кореня проєкту у звичайному графічному сеансі macOS. Команда запускає тести та Checkstyle.
 
-## Перевірка проєкту
-
-~~~bash
+```bash
 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew check
-~~~
+```
 
-Щоб також запустити інтеграційний тест збереження і відкату транзакції, запустіть PostgreSQL та виконайте команду нижче.
+Щоб також запустити інтеграційні тести PostgreSQL і перевірити 100% покриття рядків та гілок, спочатку запустіть базу даних і виконайте таку команду.
 
-~~~bash
-BROWSER_TEST_POSTGRES=1 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew check
-~~~
+```bash
+BROWSER_TEST_POSTGRES=1 JAVA_HOME="$(/usr/libexec/java_home -v 25)" \
+  ./gradlew check jacocoTestCoverageVerification
+```
 
-## Діаграми
+Звіти доступні в `build/reports/tests/test/`, `build/reports/checkstyle/` та `build/reports/jacoco/test/html/`. Покриття JaCoCo охоплює код браузера й `DemoSite`.
 
-- [Архітектура браузера та інспектора](docs/diagrams/browser-and-inspector.png)
-- [Попередній перегляд мережевих ресурсів](docs/diagrams/resource-preview-patterns.png)
-- [Вихідний файл обох діаграм для diagrams.net](docs/diagrams/browser-architecture.drawio)
+## Структура проєкту
+
+- [Пакет `ui`](src/main/java/ua/kpi/comsys/browser/ui) — головне вікно й навігація.
+- [Пакет `engine`](src/main/java/ua/kpi/comsys/browser/engine) — сеанс Chromium і виклики DevTools.
+- [Пакет `inspector`](src/main/java/ua/kpi/comsys/browser/inspector) — дерево HTML, мережеві події й попередній перегляд ресурсів.
+- [Пакет `storage`](src/main/java/ua/kpi/comsys/browser/storage) — збереження результатів перевірок у PostgreSQL.
+- [`DemoSite.java`](scripts/DemoSite.java) — локальний демонстраційний сервер.
