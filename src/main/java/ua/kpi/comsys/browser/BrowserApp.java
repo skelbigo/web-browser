@@ -3,6 +3,7 @@ package ua.kpi.comsys.browser;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntConsumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -43,7 +44,12 @@ public final class BrowserApp {
         var settings = builder.getCefSettings();
         settings.root_cache_path = cacheDirectory.toString();
         settings.windowless_rendering_enabled = false;
-        builder.setAppHandler(new MavenCefAppHandlerAdapter() {
+        builder.setAppHandler(lifecycle(browserWindow, System::exit));
+        return builder;
+    }
+
+    static MavenCefAppHandlerAdapter lifecycle(AtomicReference<BrowserWindow> browserWindow, IntConsumer exitProcess) {
+        return new MavenCefAppHandlerAdapter() {
             @Override
             public boolean onBeforeTerminate() {
                 BrowserWindow window = browserWindow.get();
@@ -57,10 +63,9 @@ public final class BrowserApp {
             @Override
             public void stateHasChanged(CefApp.CefAppState state) {
                 if (state == CefApp.CefAppState.TERMINATED) {
-                    System.exit(0);
+                    exitProcess.accept(0);
                 }
             }
-        });
-        return builder;
+        };
     }
 }

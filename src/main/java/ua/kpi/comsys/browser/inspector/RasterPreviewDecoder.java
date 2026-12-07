@@ -11,11 +11,6 @@ final class RasterPreviewDecoder extends ResourcePreviewDecoder {
     private static final double MAX_PREVIEW_HEIGHT = 300;
 
     @Override
-    protected ResourcePreview decodePlainText(String content) {
-        return new ResourcePreview("Не вдалося прочитати зображення.", null);
-    }
-
-    @Override
     protected ResourcePreview decodeBytes(byte[] bytes, String charset) {
         try {
             var image = ImageIO.read(new ByteArrayInputStream(bytes));
@@ -31,6 +26,6 @@ final class RasterPreviewDecoder extends ResourcePreviewDecoder {
         } catch (IOException error) {
             return new ResourcePreview("Не вдалося прочитати зображення.", null);
         }
-        return new ResourcePreview("Попередній перегляд цього формату недоступний.", null);
+        return new ResourcePreview("Для цього формату скористайся кнопкою «Відкрити ресурс».", null);
     }
 }

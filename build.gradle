@@ -1,6 +1,8 @@
 plugins {
+    id 'java'
     id 'application'
     id 'checkstyle'
+    id 'jacoco'
 }
 
 group = 'ua.kpi.comsys'
@@ -10,10 +12,27 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    demo {
+        java.srcDir('scripts')
+    }
+}
+
+configurations {
+    mockitoAgent
+}
+
+def mockito = 'org.mockito:mockito-core:5.25.0'
+
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation sourceSets.demo.output
+    testImplementation mockito
+    mockitoAgent(mockito) {
+        transitive = false
+    }
     implementation 'me.friwi:jcefmaven:152.0.6'
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'org.postgresql:postgresql:42.7.15'
@@ -21,6 +40,42 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    inputs.property('withPostgres', providers.environmentVariable('BROWSER_TEST_POSTGRES').orElse('0'))
+    jvmArgumentProviders.add({ ["-javaagent:${configurations.mockitoAgent.singleFile.absolutePath}"] }
+            as CommandLineArgumentProvider)
+    finalizedBy jacocoTestReport
+}
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+jacocoTestReport {
+    dependsOn test
+    additionalClassDirs.from(sourceSets.demo.output.classesDirs)
+    additionalSourceDirs.from(sourceSets.demo.allJava.srcDirs)
+    reports {
+        xml.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    additionalClassDirs.from(sourceSets.demo.output.classesDirs)
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'MISSEDCOUNT'
+                maximum = 0.0
+            }
+            limit {
+                counter = 'BRANCH'
+                value = 'MISSEDCOUNT'
+                maximum = 0.0
+            }
+        }
+    }
 }
 
 application {
@@ -36,8 +91,4 @@ application {
 
 checkstyle {
     toolVersion = '14.1.0'
-}
-
-tasks.named('checkstyleMain') {
-    source('scripts/DemoSite.java')
 }

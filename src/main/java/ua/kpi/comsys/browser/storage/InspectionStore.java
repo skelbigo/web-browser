@@ -1,7 +1,6 @@
 package ua.kpi.comsys.browser.storage;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -29,17 +28,21 @@ final class InspectionStore {
     }
 
     static PGSimpleDataSource localDataSource() throws IOException {
-        if (!Files.isRegularFile(PASSWORD_FILE)) {
-            throw new IOException("Відсутній файл data/postgresql.password. Див. інструкцію запуску PostgreSQL.");
+        return localDataSource(PASSWORD_FILE);
+    }
+
+    static PGSimpleDataSource localDataSource(Path passwordFile) throws IOException {
+        if (!Files.isRegularFile(passwordFile)) {
+            throw new IOException("Відсутній файл " + passwordFile + ". Див. інструкцію запуску PostgreSQL.");
         }
-        String password = Files.readString(PASSWORD_FILE).strip();
+        String password = Files.readString(passwordFile).strip();
         if (password.isEmpty()) {
-            throw new IOException("Файл data/postgresql.password порожній.");
+            throw new IOException("Файл " + passwordFile + " порожній.");
         }
 
         var source = new PGSimpleDataSource();
         source.setServerNames(new String[]{LOCAL_HOST});
-        source.setPortNumbers(new int[]{localPort()});
+        source.setPortNumbers(new int[]{LOCAL_PORT});
         source.setDatabaseName(DATABASE_NAME);
         source.setUser(DATABASE_USER);
         source.setPassword(password);
@@ -48,32 +51,15 @@ final class InspectionStore {
         return source;
     }
 
-    private static int localPort() throws IOException {
-        String value = System.getenv("BROWSER_POSTGRES_PORT");
-        if (value == null) {
-            return LOCAL_PORT;
-        }
-        try {
-            int port = Integer.parseInt(value);
-            if (port > 0 && port <= 65_535) {
-                return port;
-            }
-        } catch (NumberFormatException error) {
-            throw new IOException("BROWSER_POSTGRES_PORT має містити номер порту.", error);
-        }
-        throw new IOException("BROWSER_POSTGRES_PORT має бути в межах від 1 до 65535.");
-    }
-
     long save(InspectionSnapshot snapshot) throws SQLException {
         try (var connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                ensureSchema(connection);
                 long inspectionId = insertSession(connection, snapshot);
                 insertResources(connection, inspectionId, snapshot.resources());
                 connection.commit();
                 return inspectionId;
-            } catch (SQLException | RuntimeException error) {
+            } catch (SQLException error) {
                 try {
                     connection.rollback();
                 } catch (SQLException rollbackError) {
@@ -81,37 +67,6 @@ final class InspectionStore {
                 }
                 throw error;
             }
-        }
-    }
-
-    private static void ensureSchema(Connection connection) throws SQLException {
-        if (hasTables(connection)) {
-            return;
-        }
-        try (var statement = connection.createStatement()) {
-            statement.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema() || '.inspection_sessions'))");
-        }
-        if (hasTables(connection)) {
-            return;
-        }
-        try (var schema = InspectionStore.class.getResourceAsStream("/inspection-schema.sql");
-                var statement = connection.createStatement()) {
-            if (schema == null) {
-                throw new SQLException("Файл схеми перевірок відсутній.");
-            }
-            statement.execute(new String(schema.readAllBytes(), StandardCharsets.UTF_8));
-        } catch (IOException error) {
-            throw new SQLException("Не вдалося прочитати схему перевірок.", error);
-        }
-    }
-
-    private static boolean hasTables(Connection connection) throws SQLException {
-        try (var statement = connection.createStatement();
-                var rows = statement.executeQuery("""
-                        SELECT to_regclass('inspection_sessions') IS NOT NULL
-                               AND to_regclass('resource_requests') IS NOT NULL
-                        """)) {
-            return rows.next() && rows.getBoolean(1);
         }
     }
 

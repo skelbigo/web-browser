@@ -65,7 +65,7 @@ final class DomPanel extends JPanel {
 
     void attach(DevTools devTools) {
         tools = devTools;
-        refresh.setEnabled(pageAvailable);
+        refresh.setEnabled(true);
         preparePicker();
     }
 
@@ -78,7 +78,6 @@ final class DomPanel extends JPanel {
 
     void setPageAvailable(boolean available) {
         pageAvailable = available;
-        refresh.setEnabled(available && tools != null);
         if (!available) {
             cancelPicking();
         }
@@ -99,19 +98,23 @@ final class DomPanel extends JPanel {
         parameters.addProperty("pierce", true);
         tools.call("DOM.getDocument", parameters)
                 .thenApplyAsync(result -> DomNode.tree(result.getAsJsonObject("root")))
-                .whenComplete((root, error) -> SwingUtilities.invokeLater(() -> {
-                    if (requestedDocument != documentRevision) {
-                        return;
-                    }
-                    if (error != null) {
-                        nodeDetails.setText("Не вдалося отримати структуру HTML.");
-                        return;
-                    }
-                    showDocument(root);
-                    if (selectedBackendId != null) {
-                        selectNode(root, selectedBackendId);
-                    }
-                }));
+                .whenComplete((root, error) -> SwingUtilities.invokeLater(
+                        () -> finishRefresh(requestedDocument, selectedBackendId, root, error)));
+    }
+
+    private void finishRefresh(long revision, Integer selectedBackendId, DefaultMutableTreeNode root,
+                               Throwable error) {
+        if (revision != documentRevision) {
+            return;
+        }
+        if (error != null) {
+            nodeDetails.setText("Не вдалося отримати структуру HTML.");
+            return;
+        }
+        showDocument(root);
+        if (selectedBackendId != null) {
+            selectNode(root, selectedBackendId);
+        }
     }
 
     private void showDocument(DefaultMutableTreeNode root) {
@@ -156,14 +159,17 @@ final class DomPanel extends JPanel {
         }
         parameters.add("highlightConfig", highlight);
         tools.call("Overlay.setInspectMode", parameters)
-                .whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
-                    if (error != null && requestedPickerMode == pickerRevision) {
-                        if (active) {
-                            cancelPicking();
-                        }
-                        nodeDetails.setText("Не вдалося змінити режим вибору елемента.");
-                    }
-                }));
+                .whenComplete((result, error) -> SwingUtilities.invokeLater(
+                        () -> finishPickerChange(requestedPickerMode, active, error)));
+    }
+
+    private void finishPickerChange(long revision, boolean active, Throwable error) {
+        if (error != null && revision == pickerRevision) {
+            if (active) {
+                cancelPicking();
+            }
+            nodeDetails.setText("Не вдалося змінити режим вибору елемента.");
+        }
     }
 
     void cancelPicking() {

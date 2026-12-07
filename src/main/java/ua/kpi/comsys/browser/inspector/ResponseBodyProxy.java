@@ -12,7 +12,7 @@ final class ResponseBodyProxy implements ResponseBodySource {
     }
 
     @Override
-    public synchronized CompletableFuture<ResourceBody> fetch(NetworkResource resource) {
+    public CompletableFuture<ResourceBody> fetch(NetworkResource resource) {
         if (cachedBody == null || resource != cachedResource || cachedBody.isCompletedExceptionally()) {
             cachedBody = source.fetch(resource);
             cachedResource = resource;
@@ -20,7 +20,7 @@ final class ResponseBodyProxy implements ResponseBodySource {
         return cachedBody;
     }
 
-    synchronized void clear() {
+    void clear() {
         cachedResource = null;
         cachedBody = null;
     }

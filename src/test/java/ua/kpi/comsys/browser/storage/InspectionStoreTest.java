@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -21,7 +22,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 @EnabledIfEnvironmentVariable(named = "BROWSER_TEST_POSTGRES", matches = "1")
 class InspectionStoreTest {
     private static final String PAGE_URL = "http://127.0.0.1:8765/";
-    private static final Instant FIRST_CHECK = Instant.parse("2026-12-01T10:00:00Z");
+    private static final Instant FIRST_CHECK = Instant.parse("2026-12-06T10:00:00Z");
 
     private PGSimpleDataSource dataSource;
     private String schema;
@@ -34,6 +35,11 @@ class InspectionStoreTest {
             statement.execute("CREATE SCHEMA " + schema);
         }
         dataSource.setCurrentSchema(schema);
+        try (var sql = getClass().getResourceAsStream("/inspection-schema.sql");
+                var connection = dataSource.getConnection();
+                var statement = connection.createStatement()) {
+            statement.execute(new String(sql.readAllBytes(), StandardCharsets.UTF_8));
+        }
     }
 
     @AfterEach
@@ -46,7 +52,7 @@ class InspectionStoreTest {
     }
 
     @Test
-    void initializesSchemaAndStoresSeparateInspectionsWithTheirResourceStatuses() throws Exception {
+    void storesSeparateInspectionsWithTheirResourceStatuses() throws Exception {
         long firstId = new InspectionStore(dataSource).save(new InspectionSnapshot(PAGE_URL, FIRST_CHECK,
                 List.of(resource("logo.png", 404, true), resource("app.js", 0, false))));
         long secondId = new InspectionStore(dataSource).save(new InspectionSnapshot(

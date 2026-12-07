@@ -1,7 +1,7 @@
 package ua.kpi.comsys.browser.inspector;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.table.AbstractTableModel;
@@ -13,80 +13,75 @@ import ua.kpi.comsys.browser.storage.InspectionSnapshot;
 final class ResourceTableModel extends AbstractTableModel {
     private static final List<String> COLUMNS = List.of("Тип", "Код", "Адреса");
 
-    private final Map<String, Integer> rowByRequestId = new LinkedHashMap<>();
+    private final Map<String, Integer> rowIndexByRequestId = new HashMap<>();
     private final List<NetworkResource> rows = new ArrayList<>();
 
     void clear() {
-        rowByRequestId.clear();
+        rowIndexByRequestId.clear();
         rows.clear();
         fireTableDataChanged();
     }
 
-    NetworkResource row(int index) {
-        return rows.get(index);
+    NetworkResource row(int rowIndex) {
+        return rows.get(rowIndex);
     }
 
     NetworkResource find(String requestId) {
-        Integer rowIndex = rowByRequestId.get(requestId);
+        Integer rowIndex = rowIndexByRequestId.get(requestId);
         return rowIndex == null ? null : rows.get(rowIndex);
     }
 
     List<InspectionSnapshot.Resource> snapshot() {
         return rows.stream()
                 .map(resource -> new InspectionSnapshot.Resource(
-                        resource.url, resource.type, resource.mimeType,
-                        resource.status, resource.finished, resource.error))
+                        resource.url,
+                        resource.type,
+                        resource.mimeType,
+                        resource.status,
+                        resource.finished,
+                        resource.error))
                 .toList();
     }
 
     void request(String requestId, String url, String type) {
-        Integer existingRow = rowByRequestId.get(requestId);
+        Integer existingRowIndex = rowIndexByRequestId.get(requestId);
         NetworkResource resource = new NetworkResource(requestId, url, type);
-        if (existingRow != null) {
-            rows.set(existingRow, resource);
-            fireTableRowsUpdated(existingRow, existingRow);
+        if (existingRowIndex != null) {
+            rows.set(existingRowIndex, resource);
+            fireTableRowsUpdated(existingRowIndex, existingRowIndex);
             return;
         }
-        int newRow = rows.size();
-        rowByRequestId.put(requestId, newRow);
+        int newRowIndex = rows.size();
+        rowIndexByRequestId.put(requestId, newRowIndex);
         rows.add(resource);
-        fireTableRowsInserted(newRow, newRow);
+        fireTableRowsInserted(newRowIndex, newRowIndex);
     }
 
     NetworkResource response(String requestId, String type, JsonObject response) {
         String url = DevTools.text(response, "url");
-        Integer index = rowByRequestId.get(requestId);
-        if (index == null) {
-            return null;
+        if (!rowIndexByRequestId.containsKey(requestId)) {
+            request(requestId, url, type);
         }
-        NetworkResource resource = rows.get(index);
+        int rowIndex = rowIndexByRequestId.get(requestId);
+        NetworkResource resource = rows.get(rowIndex);
         resource.type = type;
         resource.url = url;
         resource.mimeType = DevTools.text(response, "mimeType");
         resource.charset = DevTools.text(response, "charset");
         resource.status = response.get("status").getAsInt();
-        fireTableRowsUpdated(index, index);
+        fireTableRowsUpdated(rowIndex, rowIndex);
         return resource;
     }
 
-    void redirect(String requestId, String type, JsonObject response) {
-        NetworkResource resource = response(requestId, type, response);
-        if (resource != null) {
-            resource.redirected = true;
-            finish(requestId, "");
-            rowByRequestId.remove(requestId);
-        }
-    }
-
     NetworkResource finish(String requestId, String error) {
-        Integer index = rowByRequestId.get(requestId);
-        if (index == null) {
+        Integer rowIndex = rowIndexByRequestId.get(requestId);
+        if (rowIndex == null) {
             return null;
         }
-        NetworkResource resource = rows.get(index);
+        NetworkResource resource = rows.get(rowIndex);
         resource.finished = true;
         resource.error = error;
-        fireTableRowsUpdated(index, index);
+        fireTableRowsUpdated(rowIndex, rowIndex);
         return resource;
     }
 
@@ -106,8 +101,8 @@ final class ResourceTableModel extends AbstractTableModel {
     }
 
     @Override
-    public Object getValueAt(int index, int column) {
-        NetworkResource resource = row(index);
+    public Object getValueAt(int rowIndex, int column) {
+        NetworkResource resource = rows.get(rowIndex);
         return switch (column) {
             case 0 -> resource.type;
             case 1 -> resource.code();

@@ -1,10 +1,10 @@
-CREATE TABLE IF NOT EXISTS inspection_sessions (
+CREATE TABLE inspection_sessions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     page_url TEXT NOT NULL,
     saved_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS resource_requests (
+CREATE TABLE resource_requests (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     inspection_id BIGINT NOT NULL REFERENCES inspection_sessions(id) ON DELETE CASCADE,
     url TEXT NOT NULL,
@@ -15,4 +15,4 @@ CREATE TABLE IF NOT EXISTS resource_requests (
     error TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS resource_requests_by_inspection ON resource_requests (inspection_id);
+CREATE INDEX resource_requests_by_inspection ON resource_requests (inspection_id);

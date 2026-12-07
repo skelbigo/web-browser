@@ -11,40 +11,40 @@ import org.w3c.dom.Node;
 import ua.kpi.comsys.browser.engine.DevTools;
 
 record DomNode(int backendId, String label, String details) {
-    static DefaultMutableTreeNode tree(JsonObject element) {
-        var result = new DefaultMutableTreeNode(readNode(element));
-        appendChildren(result, element.getAsJsonArray("shadowRoots"));
-        if (element.has("contentDocument")) {
-            result.add(tree(element.getAsJsonObject("contentDocument")));
+    static DefaultMutableTreeNode tree(JsonObject nodeData) {
+        var treeNode = new DefaultMutableTreeNode(readNode(nodeData));
+        appendChildren(treeNode, nodeData.getAsJsonArray("shadowRoots"));
+        if (nodeData.has("contentDocument")) {
+            treeNode.add(tree(nodeData.getAsJsonObject("contentDocument")));
         }
-        appendChildren(result, element.getAsJsonArray("children"));
-        return result;
+        appendChildren(treeNode, nodeData.getAsJsonArray("children"));
+        return treeNode;
     }
 
-    private static DomNode readNode(JsonObject element) {
-        String name = DevTools.text(element, "nodeName").toLowerCase(Locale.ROOT);
-        JsonArray attributes = element.getAsJsonArray("attributes");
+    private static DomNode readNode(JsonObject nodeData) {
+        String name = DevTools.text(nodeData, "nodeName").toLowerCase(Locale.ROOT);
+        JsonArray attributes = nodeData.getAsJsonArray("attributes");
         String label = name.startsWith("#") ? name : "<" + name + ">";
-        if (element.get("nodeType").getAsInt() == Node.DOCUMENT_TYPE_NODE) {
+        if (nodeData.get("nodeType").getAsInt() == Node.DOCUMENT_TYPE_NODE) {
             label = "<!doctype " + name + ">";
         }
         StringBuilder details = new StringBuilder(label);
         if (attributes != null) {
             for (int index = 0; index + 1 < attributes.size(); index += 2) {
-                String key = attributes.get(index).getAsString();
-                String value = attributes.get(index + 1).getAsString();
-                details.append('\n').append(key).append(" = ").append(value);
-                if ("id".equals(key) && !value.isBlank()) {
-                    label += " #" + value;
+                String attributeName = attributes.get(index).getAsString();
+                String attributeValue = attributes.get(index + 1).getAsString();
+                details.append('\n').append(attributeName).append(" = ").append(attributeValue);
+                if ("id".equals(attributeName) && !attributeValue.isBlank()) {
+                    label += " #" + attributeValue;
                 }
             }
         }
-        String value = DevTools.text(element, "nodeValue");
-        if (!value.isBlank()) {
-            details.append("\n\n").append(value);
+        String nodeValue = DevTools.text(nodeData, "nodeValue");
+        if (!nodeValue.isBlank()) {
+            details.append("\n\n").append(nodeValue);
         }
 
-        int backendId = element.get("backendNodeId").getAsInt();
+        int backendId = nodeData.get("backendNodeId").getAsInt();
         return new DomNode(backendId, label, details.toString());
     }
 

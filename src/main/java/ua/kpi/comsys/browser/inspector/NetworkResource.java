@@ -12,7 +12,6 @@ final class NetworkResource {
     String error = "";
     int status;
     boolean finished;
-    boolean redirected;
 
     NetworkResource(String id, String url, String type) {
         this.id = id;
@@ -32,8 +31,8 @@ final class NetworkResource {
     }
 
     boolean isText() {
-        return "Script".equals(type) || "Stylesheet".equals(type) || mimeType.startsWith("text/css")
-                || mimeType.contains("javascript") || mimeType.contains("ecmascript");
+        return "Script".equals(type) || "Stylesheet".equals(type) || mimeType.startsWith("text/")
+                || mimeType.contains("javascript") || mimeType.contains("json") || mimeType.contains("xml");
     }
 
     boolean canOpen() {

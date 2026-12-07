@@ -1,5 +1,6 @@
 package ua.kpi.comsys.browser.inspector;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 
 final class ResourcePreviewService {
@@ -12,9 +13,10 @@ final class ResourcePreviewService {
     }
 
     CompletableFuture<ResourcePreview> preview(NetworkResource resource) {
-        boolean raster = resource.isImage() && !resource.mimeType.contains("svg");
-        ResourcePreviewDecoder decoder = raster ? rasterDecoder : textDecoder;
-        String charset = resource.charset;
+        boolean isImage = resource.isImage();
+        boolean showSvgAsText = isImage && resource.mimeType.contains("svg");
+        ResourcePreviewDecoder decoder = isImage && !showSvgAsText ? rasterDecoder : textDecoder;
+        String charset = showSvgAsText ? StandardCharsets.UTF_8.name() : resource.charset;
         return bodies.fetch(resource).thenApplyAsync(body -> decoder.decode(body, charset));
     }
 

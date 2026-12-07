@@ -7,7 +7,7 @@ import java.util.concurrent.Executors;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-class DemoSite {
+final class DemoSite {
     private static final String LOCAL_HOST = "127.0.0.1";
     private static final int DEFAULT_PORT = 8765;
     private static final int SLOW_RESPONSE_DELAY_MILLIS = 4_000;
@@ -38,6 +38,9 @@ class DemoSite {
                     + "FAQKAgWBgkBBoCBQECgIFAQKAgWBgkBBoCBQECgIFAQKAgWBgkBBoCBQECgs7nHmpw/yOAa57jNnNQAA"
                     + "AABJRU5ErkJggg==");
 
+    private DemoSite() {
+    }
+
     public static void main(String[] args) throws IOException {
         int port = args.length == 0 ? DEFAULT_PORT : Integer.parseInt(args[0]);
         var server = start(port);
@@ -53,7 +56,7 @@ class DemoSite {
         return server;
     }
 
-    private static void serve(HttpExchange exchange) throws IOException {
+    static void serve(HttpExchange exchange) throws IOException {
         try (exchange) {
             switch (exchange.getRequestURI().getPath()) {
                 case "/" -> sendText(exchange, 200, "text/html", PAGE);

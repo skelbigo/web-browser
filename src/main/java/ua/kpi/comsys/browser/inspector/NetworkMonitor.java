@@ -2,6 +2,7 @@ package ua.kpi.comsys.browser.inspector;
 
 import java.time.Instant;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonObject;
 import ua.kpi.comsys.browser.engine.DevTools;
@@ -18,16 +19,16 @@ final class NetworkMonitor implements DevToolsEventHandler {
 
     private final ResourceTableModel resources;
     private final Runnable documentChanged;
-    private final Runnable stateChanged;
-    private String mainFrame = "";
+    private final Consumer<NetworkResource> resourceChanged;
+    private String mainFrameId = "";
     private String documentRequestId = "";
-    private String documentLoader = "";
-    private String activeLoader = "";
+    private String documentLoaderId = "";
+    private String activeLoaderId = "";
 
-    NetworkMonitor(ResourceTableModel resources, Runnable documentChanged, Runnable stateChanged) {
+    NetworkMonitor(ResourceTableModel resources, Runnable documentChanged, Consumer<NetworkResource> resourceChanged) {
         this.resources = resources;
         this.documentChanged = documentChanged;
-        this.stateChanged = stateChanged;
+        this.resourceChanged = resourceChanged;
     }
 
     @Override
@@ -36,22 +37,28 @@ final class NetworkMonitor implements DevToolsEventHandler {
     }
 
     @Override
-    public void handle(String method, String arguments) {
-        JsonObject event = DevTools.object(arguments);
-        switch (method) {
-            case FRAME_NAVIGATED -> updateMainFrame(event.getAsJsonObject("frame"));
-            case REQUEST_SENT -> requestStarted(event);
+    public void handle(String method, String eventJson) {
+        JsonObject event = DevTools.object(eventJson);
+        NetworkResource updated = switch (method) {
+            case FRAME_NAVIGATED -> {
+                updateMainFrame(event.getAsJsonObject("frame"));
+                yield null;
+            }
+            case REQUEST_SENT -> {
+                requestStarted(event);
+                yield null;
+            }
             case RESPONSE_RECEIVED -> resources.response(DevTools.text(event, "requestId"),
                     DevTools.text(event, "type"), event.getAsJsonObject("response"));
             case LOAD_FINISHED -> resources.finish(DevTools.text(event, "requestId"), "");
             case LOAD_FAILED -> resources.finish(DevTools.text(event, "requestId"), DevTools.text(event, "errorText"));
             default -> throw new IllegalArgumentException("Unsupported DevTools event: " + method);
-        }
-        stateChanged.run();
+        };
+        resourceChanged.accept(updated);
     }
 
     void setMainFrame(String frameId) {
-        mainFrame = frameId;
+        mainFrameId = frameId;
     }
 
     boolean canSaveInspection() {
@@ -64,7 +71,7 @@ final class NetworkMonitor implements DevToolsEventHandler {
     }
 
     private NetworkResource completedDocument() {
-        if (activeLoader.isEmpty() || !activeLoader.equals(documentLoader)) {
+        if (activeLoaderId.isEmpty() || !activeLoaderId.equals(documentLoaderId)) {
             return null;
         }
         NetworkResource document = resources.find(documentRequestId);
@@ -73,8 +80,8 @@ final class NetworkMonitor implements DevToolsEventHandler {
 
     private void updateMainFrame(JsonObject frame) {
         if (!frame.has("parentId")) {
-            setMainFrame(DevTools.text(frame, "id"));
-            activeLoader = DevTools.text(frame, "loaderId");
+            mainFrameId = DevTools.text(frame, "id");
+            activeLoaderId = DevTools.text(frame, "loaderId");
         }
     }
 
@@ -82,15 +89,12 @@ final class NetworkMonitor implements DevToolsEventHandler {
         String requestId = DevTools.text(event, "requestId");
         String resourceType = DevTools.text(event, "type");
         String frameId = DevTools.text(event, "frameId");
-        boolean isMainDocument = "Document".equals(resourceType) && mainFrame.equals(frameId);
+        boolean isMainDocument = "Document".equals(resourceType) && mainFrameId.equals(frameId);
         if (isMainDocument && !documentRequestId.equals(requestId)) {
             documentRequestId = requestId;
-            documentLoader = DevTools.text(event, "loaderId");
+            documentLoaderId = DevTools.text(event, "loaderId");
             resources.clear();
             documentChanged.run();
-        }
-        if (event.has("redirectResponse")) {
-            resources.redirect(requestId, resourceType, event.getAsJsonObject("redirectResponse"));
         }
         String url = DevTools.text(event.getAsJsonObject("request"), "url");
         resources.request(requestId, url, resourceType);

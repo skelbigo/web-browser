@@ -18,7 +18,6 @@ import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
 
 import org.cef.CefApp;
 import org.cef.browser.CefDevToolsClient;
@@ -28,38 +27,27 @@ import ua.kpi.comsys.browser.inspector.PageInspector;
 public final class BrowserWindow implements BrowserSession.Listener {
     private static final String PAGE = "page";
     private static final String ERROR = "error";
+    private static final String LOADING_MESSAGE = "Завантаження…";
     private static final Pattern EXPLICIT_SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:(?![0-9]).*");
 
-    private final JFrame window = new JFrame("Веббраузер");
+    private final JFrame window = new JFrame("Веббраузер з інспектором");
     private final JTextField address = new JTextField();
     private final JButton back = navigationButton("←", "Назад");
     private final JButton forward = navigationButton("→", "Вперед");
     private final JButton reload = navigationButton("↻", "Перезавантажити");
     private final JButton open = new JButton("Відкрити");
-    private final JLabel status = new JLabel("Запуск Chromium…");
-    private final CardLayout pageLayout = new CardLayout();
-    private final JPanel pagePanel = new JPanel(pageLayout);
+    private final JLabel status = new JLabel("Запуск браузера…");
     private final JLabel errorTitle = new JLabel("", SwingConstants.CENTER);
     private final JLabel errorMessage = new JLabel("", SwingConstants.CENTER);
+    private final CardLayout pageLayout = new CardLayout();
+    private final JPanel pagePanel = new JPanel(pageLayout);
     private final PageInspector inspector = new PageInspector(this::navigate);
     private final BrowserSession session;
     private String submittedAddress = "";
 
     public BrowserWindow(CefApp app) {
         session = new BrowserSession(app, this);
-        status.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
-        window.add(createAddressBar(), BorderLayout.NORTH);
-        window.add(createBrowserContent(), BorderLayout.CENTER);
-        window.add(status, BorderLayout.SOUTH);
-        window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        window.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(WindowEvent event) {
-                close();
-            }
-        });
-        window.setSize(1150, 720);
-        window.setLocationRelativeTo(null);
+        configureWindow(createAddressBar(), createBrowserContent());
     }
 
     private JPanel createAddressBar() {
@@ -99,6 +87,23 @@ public final class BrowserWindow implements BrowserSession.Listener {
         return content;
     }
 
+    private void configureWindow(JPanel addressBar, JSplitPane content) {
+        status.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        window.add(addressBar, BorderLayout.NORTH);
+        window.add(content, BorderLayout.CENTER);
+        window.add(status, BorderLayout.SOUTH);
+        window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        window.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                close();
+            }
+        });
+        window.setMinimumSize(new Dimension(720, 450));
+        window.setSize(1150, 720);
+        window.setLocationRelativeTo(null);
+    }
+
     private static JButton navigationButton(String symbol, String label) {
         JButton button = new JButton(symbol);
         button.setToolTipText(label);
@@ -112,14 +117,11 @@ public final class BrowserWindow implements BrowserSession.Listener {
     }
 
     public void close() {
-        SwingUtilities.invokeLater(() -> {
-            back.setEnabled(false);
-            forward.setEnabled(false);
-            reload.setEnabled(false);
-            open.setEnabled(false);
-            inspector.clearDocument();
-            session.close();
-        });
+        back.setEnabled(false);
+        forward.setEnabled(false);
+        reload.setEnabled(false);
+        open.setEnabled(false);
+        session.close();
     }
 
     @Override
@@ -140,68 +142,29 @@ public final class BrowserWindow implements BrowserSession.Listener {
     }
 
     @Override
-    public void onNavigationStateChanged(boolean canGoBack, boolean canGoForward, boolean canReload) {
-        if (!session.isClosing()) {
-            back.setEnabled(canGoBack);
-            forward.setEnabled(canGoForward);
-            reload.setEnabled(canReload);
-        }
-    }
-
-    @Override
-    public void onAddressChanged(String url) {
-        boolean addressWasEdited = address.isFocusOwner() && !address.getText().equals(submittedAddress);
-        if (!session.isClosing() && !addressWasEdited) {
-            address.setText(url);
-            submittedAddress = url;
-        }
+    public void onPopup(String url) {
+        navigate(url);
     }
 
     @Override
     public void onLoadStarted() {
-        if (!session.isClosing()) {
-            pageLayout.show(pagePanel, PAGE);
-            status.setText("Завантаження…");
-            inspector.clearDocument();
-        }
-    }
-
-    @Override
-    public void onLoadFinished(String url, int httpStatus) {
-        if (session.isClosing()) {
-            return;
-        }
-        onAddressChanged(url);
-        String explanation = switch (httpStatus) {
-            case 404 -> "Сторінку за цією адресою не знайдено.";
-            case 502 -> "Сервер отримав некоректну відповідь від іншого сервера.";
-            case 503 -> "Сервер тимчасово недоступний. Спробуй пізніше.";
-            default -> null;
-        };
-        if (explanation != null) {
-            showError("HTTP " + httpStatus, explanation);
-            return;
-        }
         pageLayout.show(pagePanel, PAGE);
-        status.setText(httpStatus > 0 ? "HTTP " + httpStatus : "Завантаження завершено");
-        inspector.setPageAvailable(true);
-        inspector.refreshDocument();
+        status.setText(LOADING_MESSAGE);
+        inspector.clearDocument();
     }
 
     @Override
     public void onLoadFailed(String url, String message) {
-        if (!session.isClosing()) {
-            onAddressChanged(url);
-            showError("Не вдалося відкрити сторінку", message);
-        }
+        onAddressChanged(url);
+        showError("Не вдалося відкрити сторінку", message);
     }
 
-    private void showError(String title, String message) {
-        inspector.clearDocument();
-        errorTitle.setText(title);
-        errorMessage.setText(message);
-        pageLayout.show(pagePanel, ERROR);
-        status.setText(title);
+    @Override
+    public void onNavigationStateChanged(boolean canGoBack, boolean canGoForward) {
+        if (!session.isClosing()) {
+            back.setEnabled(canGoBack);
+            forward.setEnabled(canGoForward);
+        }
     }
 
     private void navigateWithButton(Runnable action) {
@@ -222,7 +185,9 @@ public final class BrowserWindow implements BrowserSession.Listener {
         }
         address.setText(url);
         submittedAddress = url;
-        onLoadStarted();
+        inspector.setPageAvailable(false);
+        status.setText(LOADING_MESSAGE);
+        pageLayout.show(pagePanel, PAGE);
         session.load(url);
     }
 
@@ -239,5 +204,43 @@ public final class BrowserWindow implements BrowserSession.Listener {
             case "http", "https" -> uri.toASCIIString();
             default -> throw new IllegalArgumentException("Підтримуються HTTP і HTTPS.");
         };
+    }
+
+    @Override
+    public void onAddressChanged(String url) {
+        reload.setEnabled(!session.isClosing());
+        boolean addressWasEdited = address.isFocusOwner() && !address.getText().equals(submittedAddress);
+        if (!addressWasEdited) {
+            address.setText(url);
+            submittedAddress = url;
+        }
+    }
+
+    @Override
+    public void onLoadFinished(String url, int httpStatus) {
+        onAddressChanged(url);
+        String errorExplanation = switch (httpStatus) {
+            case 404 -> "Сторінку за цією адресою не знайдено.";
+            case 502 -> "Сервер отримав некоректну відповідь від іншого сервера.";
+            case 503 -> "Сервер тимчасово недоступний. Спробуй пізніше.";
+            default -> null;
+        };
+        if (errorExplanation != null) {
+            showError("HTTP " + httpStatus, errorExplanation);
+        } else if (httpStatus > 0) {
+            status.setText("HTTP " + httpStatus);
+        } else if (session.component().isVisible()) {
+            status.setText("Завантаження завершено");
+        }
+        inspector.setPageAvailable(errorExplanation == null && session.component().isVisible());
+        inspector.refreshDocument();
+    }
+
+    private void showError(String title, String message) {
+        inspector.setPageAvailable(false);
+        errorTitle.setText(title);
+        errorMessage.setText(message);
+        pageLayout.show(pagePanel, ERROR);
+        status.setText(title);
     }
 }

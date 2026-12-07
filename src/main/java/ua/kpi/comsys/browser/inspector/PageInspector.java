@@ -9,6 +9,7 @@ import javax.swing.SwingUtilities;
 import com.google.gson.JsonObject;
 import org.cef.browser.CefDevToolsClient;
 import ua.kpi.comsys.browser.engine.DevTools;
+import ua.kpi.comsys.browser.storage.InspectionService;
 
 public final class PageInspector {
     private static final int TOTAL_RESOURCE_BUFFER_BYTES = 48 * 1024 * 1024;
@@ -20,7 +21,7 @@ public final class PageInspector {
     private final DevToolsEventChain events;
 
     public PageInspector(Consumer<String> navigate) {
-        resources = new ResourcesPanel(navigate);
+        resources = new ResourcesPanel(navigate, new InspectionService());
         events = new DevToolsEventChain(resources.monitor(), new DomEvents(dom));
         tabs.addTab("HTML", dom);
         tabs.addTab("Ресурси", resources);
@@ -43,24 +44,27 @@ public final class PageInspector {
             return;
         }
         var tools = new DevTools(client);
-        tools.addListener(events::dispatch);
-        dom.attach(tools);
         resources.attach(tools);
+        tools.addListener(events::dispatch);
         JsonObject limits = new JsonObject();
         limits.addProperty("maxTotalBufferSize", TOTAL_RESOURCE_BUFFER_BYTES);
         limits.addProperty("maxResourceBufferSize", RESOURCE_BUFFER_BYTES);
         tools.call("Page.enable")
                 .thenCompose(ignored -> tools.call("Page.getFrameTree"))
                 .thenCompose(frameTree -> tools.call("Network.enable", limits).thenApply(ignored -> frameTree))
-                .whenComplete((frameTree, error) -> SwingUtilities.invokeLater(() -> {
-                    if (error != null) {
-                        resources.unavailable();
-                    } else {
-                        var mainFrame = frameTree.getAsJsonObject("frameTree").getAsJsonObject("frame");
-                        resources.monitor().setMainFrame(DevTools.text(mainFrame, "id"));
-                    }
-                    whenReady.run();
-                }));
+                .whenComplete((frameTree, error) ->
+                        SwingUtilities.invokeLater(() -> finishAttach(tools, frameTree, error, whenReady)));
+    }
+
+    private void finishAttach(DevTools tools, JsonObject frameTree, Throwable error, Runnable whenReady) {
+        if (error != null) {
+            resources.unavailable();
+        } else {
+            var mainFrame = frameTree.getAsJsonObject("frameTree").getAsJsonObject("frame");
+            resources.monitor().setMainFrame(DevTools.text(mainFrame, "id"));
+            dom.attach(tools);
+        }
+        whenReady.run();
     }
 
     public void clearDocument() {

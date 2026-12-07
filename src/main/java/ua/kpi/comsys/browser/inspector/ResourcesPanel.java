@@ -24,71 +24,49 @@ final class ResourcesPanel extends JPanel {
 
     private final ResourceTableModel resources = new ResourceTableModel();
     private final JTable table = new JTable(resources);
-    private final JButton openResource = new JButton("Відкрити ресурс");
-    private final JButton saveInspection = new JButton("Зберегти перевірку");
+    private final JButton openResourceButton = new JButton("Відкрити ресурс");
+    private final JButton saveInspectionButton = new JButton("Зберегти перевірку");
     private final JLabel inspectionStatus = new JLabel();
     private final JLabel resourceInfo = new JLabel("Вибери ресурс");
-    private final JTextArea resourceText = new JTextArea();
-    private final JLabel resourceImage = new JLabel("", SwingConstants.CENTER);
     private final CardLayout previewLayout = new CardLayout();
     private final JPanel previewPanel = new JPanel(previewLayout);
-    private final NetworkMonitor monitor = new NetworkMonitor(resources, this::clearPreviewCache,
-            this::updateSaveButton);
-    private final InspectionService inspections = new InspectionService();
+    private final JTextArea resourceText = new JTextArea();
+    private final JLabel resourceImage = new JLabel("", SwingConstants.CENTER);
+    private final NetworkMonitor monitor = new NetworkMonitor(resources, this::documentChanged, this::resourcesChanged);
+    private final InspectionService inspections;
     private ResourcePreviewService previewService;
     private boolean savingInspection;
     private long previewRevision;
 
-    ResourcesPanel(Consumer<String> navigate) {
+    ResourcesPanel(Consumer<String> navigate, InspectionService inspections) {
         super(new BorderLayout());
+        this.inspections = inspections;
         configureTable();
-        resourceText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        resourceText.setEditable(false);
-        openResource.setEnabled(false);
-        openResource.addActionListener(event -> {
-            NetworkResource resource = selectedResource();
-            if (resource != null && resource.canOpen()) {
-                navigate.accept(resource.url);
-            }
-        });
-        resourceInfo.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
-
-        JPanel preview = new JPanel(new BorderLayout());
-        preview.add(resourceInfo, BorderLayout.NORTH);
-        previewPanel.add(new JScrollPane(resourceText), TEXT_PREVIEW);
-        previewPanel.add(new JScrollPane(resourceImage), IMAGE_PREVIEW);
-        preview.add(previewPanel, BorderLayout.CENTER);
-        preview.add(openResource, BorderLayout.SOUTH);
-        JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT, createResourceList(), preview);
+        JSplitPane content = new JSplitPane(
+                JSplitPane.VERTICAL_SPLIT, createResourceList(), createPreviewPanel(navigate));
         content.setResizeWeight(0.55);
         add(content, BorderLayout.CENTER);
     }
 
     private void configureTable() {
         table.getAccessibleContext().setAccessibleName("Ресурси сторінки");
-        table.getColumnModel().getColumn(0).setPreferredWidth(80);
-        table.getColumnModel().getColumn(1).setPreferredWidth(45);
-        table.getColumnModel().getColumn(2).setPreferredWidth(250);
         table.getSelectionModel().addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 showResource();
             }
         });
-        resources.addTableModelListener(event -> {
-            int row = table.getSelectedRow();
-            if (row >= 0 && row >= event.getFirstRow() && row <= event.getLastRow()) {
-                showResource();
-            }
-        });
+        table.getColumnModel().getColumn(0).setPreferredWidth(80);
+        table.getColumnModel().getColumn(1).setPreferredWidth(45);
+        table.getColumnModel().getColumn(2).setPreferredWidth(250);
     }
 
     private JPanel createResourceList() {
-        saveInspection.setEnabled(false);
-        saveInspection.setToolTipText("Зберегти список ресурсів у PostgreSQL");
-        saveInspection.addActionListener(event -> saveInspection());
+        saveInspectionButton.setEnabled(false);
+        saveInspectionButton.setToolTipText("Зберегти список ресурсів у PostgreSQL");
+        saveInspectionButton.addActionListener(event -> saveInspection());
         JPanel inspectionControls = new JPanel(new BorderLayout(6, 0));
         inspectionControls.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-        inspectionControls.add(saveInspection, BorderLayout.WEST);
+        inspectionControls.add(saveInspectionButton, BorderLayout.WEST);
         inspectionControls.add(inspectionStatus, BorderLayout.CENTER);
         JPanel resourceList = new JPanel(new BorderLayout());
         resourceList.add(inspectionControls, BorderLayout.NORTH);
@@ -96,35 +74,69 @@ final class ResourcesPanel extends JPanel {
         return resourceList;
     }
 
-    void attach(DevTools tools) {
-        previewService = new ResourcePreviewService(new DevToolsResponseBodySource(tools));
+    private JPanel createPreviewPanel(Consumer<String> navigate) {
+        resourceText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        resourceText.setEditable(false);
+        openResourceButton.setEnabled(false);
+        openResourceButton.addActionListener(event -> {
+            NetworkResource resource = selectedResource();
+            if (resource != null && resource.canOpen()) {
+                navigate.accept(resource.url);
+            }
+        });
+
+        previewPanel.add(new JScrollPane(resourceText), TEXT_PREVIEW);
+        previewPanel.add(new JScrollPane(resourceImage), IMAGE_PREVIEW);
+        resourceInfo.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        JPanel preview = new JPanel(new BorderLayout());
+        preview.add(resourceInfo, BorderLayout.NORTH);
+        preview.add(previewPanel, BorderLayout.CENTER);
+        preview.add(openResourceButton, BorderLayout.SOUTH);
+        return preview;
     }
 
-    private void clearPreviewCache() {
-        if (previewService != null) {
-            previewService.clear();
-        }
+    void attach(DevTools devTools) {
+        previewService = new ResourcePreviewService(new DevToolsResponseBodySource(devTools));
     }
 
     void unavailable() {
-        resourceInfo.setText("Інспектор ресурсів недоступний");
+        resourceInfo.setText("Інспектор недоступний");
     }
 
     NetworkMonitor monitor() {
         return monitor;
     }
 
+    private void documentChanged() {
+        if (previewService != null) {
+            previewService.clear();
+        }
+        table.clearSelection();
+        showResource();
+    }
+
+    private void resourcesChanged(NetworkResource updated) {
+        if (updated != null && updated == selectedResource()) {
+            showResource();
+        }
+        updateSaveButton();
+    }
+
     private NetworkResource selectedResource() {
-        int row = table.getSelectedRow();
-        return row >= 0 && row < table.getRowCount() ? resources.row(table.convertRowIndexToModel(row)) : null;
+        int selectedRow = table.getSelectedRow();
+        if (selectedRow < 0 || selectedRow >= table.getRowCount()) {
+            return null;
+        }
+        int modelRow = table.convertRowIndexToModel(selectedRow);
+        return resources.row(modelRow);
     }
 
     private void updateSaveButton() {
-        saveInspection.setEnabled(!savingInspection && monitor.canSaveInspection());
+        saveInspectionButton.setEnabled(!savingInspection && monitor.canSaveInspection());
     }
 
     private void saveInspection() {
-        if (!saveInspection.isEnabled()) {
+        if (!saveInspectionButton.isEnabled()) {
             return;
         }
         var snapshot = monitor.snapshot();
@@ -152,9 +164,9 @@ final class ResourcesPanel extends JPanel {
     }
 
     private void showResource() {
-        long requestedPreview = ++previewRevision;
+        long requestedPreviewRevision = ++previewRevision;
         NetworkResource resource = selectedResource();
-        openResource.setEnabled(resource != null && resource.canOpen());
+        openResourceButton.setEnabled(resource != null && resource.canOpen());
         resourceInfo.setText(resource == null ? "Вибери ресурс" : resource.description());
         resourceInfo.setToolTipText(resource == null ? null : resource.url);
         showPreview(new ResourcePreview("", null));
@@ -169,27 +181,31 @@ final class ResourcesPanel extends JPanel {
             resourceText.setText("Ресурс завантажується…");
             return;
         }
-        if (resource.redirected || (!resource.isText() && !resource.isImage())) {
-            resourceText.setText("Попередній перегляд цього ресурсу недоступний.");
-            return;
-        }
-        if (previewService == null) {
-            resourceText.setText("Інспектор ресурсів недоступний");
+        if (!resource.isText() && !resource.isImage()) {
+            resourceText.setText("Вибери «Відкрити ресурс», щоб переглянути цей формат.");
             return;
         }
         resourceText.setText("Отримання вмісту…");
-        previewService.preview(resource).whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
-            if (requestedPreview == previewRevision && resource == selectedResource()) {
-                showPreview(error == null ? result
-                        : new ResourcePreview("Chromium не зберіг вміст цього ресурсу для перегляду.", null));
-            }
-        }));
+        previewService.preview(resource)
+                .whenComplete((preview, error) -> SwingUtilities.invokeLater(
+                        () -> finishPreview(requestedPreviewRevision, preview, error)));
     }
 
-    private void showPreview(ResourcePreview result) {
-        resourceImage.setIcon(result.image());
-        resourceText.setText(result.text());
+    private void finishPreview(long revision, ResourcePreview preview, Throwable error) {
+        if (revision != previewRevision) {
+            return;
+        }
+        if (error == null) {
+            showPreview(preview);
+        } else {
+            showPreview(new ResourcePreview("Chromium не зберіг вміст цього ресурсу для перегляду.", null));
+        }
+    }
+
+    private void showPreview(ResourcePreview preview) {
+        resourceImage.setIcon(preview.image());
+        resourceText.setText(preview.text());
         resourceText.setCaretPosition(0);
-        previewLayout.show(previewPanel, result.image() == null ? TEXT_PREVIEW : IMAGE_PREVIEW);
+        previewLayout.show(previewPanel, preview.image() == null ? TEXT_PREVIEW : IMAGE_PREVIEW);
     }
 }
